@@ -1,0 +1,23 @@
+/** Modelo de usuarios / auth — capa de datos (M). */
+export {
+  changePassword,
+  confirmAccountDelete,
+  confirmEmailChange,
+  emailExists,
+  getFullProfile,
+  getPool,
+  initStore,
+  loginWithEmail,
+  makeCode,
+  refreshCode,
+  saveFullProfile,
+  savePending,
+  startAccountDelete,
+  startEmailChange,
+  updateProfile,
+  upsertGoogleUser,
+  verifyAndCreate,
+  verifyPassword,
+  type Account,
+  type FullProfile,
+} from "../auth/store.js";

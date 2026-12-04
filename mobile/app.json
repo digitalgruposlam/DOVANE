@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "DOVANE",
+    "slug": "dovane",
+    "scheme": "dovane",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dovane.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "DOVANE usa la cámara para escanear tus prendas.",
+        "NSPhotoLibraryUsageDescription": "DOVANE usa tus fotos para guardar prendas en el armario."
+      }
+    },
+    "android": {
+      "package": "com.dovane.app",
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "DOVANE usa tus fotos para guardar prendas en el armario.",
+          "cameraPermission": "DOVANE usa la cámara para escanear tus prendas."
+        }
+      ],
+      "expo-web-browser"
+    ]
+  }
+}

@@ -1,0 +1,123 @@
+import { useTheme } from "../theme/ThemeContext";
+import { useEffect, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { colors, radius, type, liveStyles } from "../theme/ios";
+import { WeightPicker } from "./WeightPicker";
+
+type WeightPickerModalProps = {
+  visible: boolean;
+  valueKg: number;
+  onClose: () => void;
+  onSave: (kg: number) => void;
+};
+
+export function WeightPickerModal({
+  visible,
+  valueKg,
+  onClose,
+  onSave,
+}: WeightPickerModalProps) {
+  useTheme();
+  const insets = useSafeAreaInsets();
+  const [draft, setDraft] = useState(valueKg || 70);
+
+  useEffect(() => {
+    if (visible) setDraft(valueKg || 70);
+  }, [visible, valueKg]);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 18) }]}>
+          <Text style={styles.title}>Peso</Text>
+          <WeightPicker valueKg={draft} onChange={setDraft} />
+          <View style={styles.actions}>
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && styles.pressed]}
+            >
+              <Text style={styles.btnGhostText}>Cancelar</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onSave(draft)}
+              style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.pressed]}
+            >
+              <Text style={styles.btnPrimaryText}>Guardar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = liveStyles(() => StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  sheet: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderCurve: "continuous",
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.separator,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    gap: 14,
+  },
+  title: {
+    ...type.headline,
+    fontSize: 18,
+  },
+  actions: {
+    flexDirection: "row",
+    gap: 10,
+    paddingTop: 4,
+  },
+  btn: {
+    flex: 1,
+    height: 48,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnGhost: {
+    borderWidth: 1,
+    borderColor: colors.separator,
+  },
+  btnGhostText: {
+    ...type.headline,
+    fontSize: 15,
+  },
+  btnPrimary: {
+    backgroundColor: colors.label,
+  },
+  btnPrimaryText: {
+    ...type.headline,
+    fontSize: 15,
+    color: colors.bg,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+}));
