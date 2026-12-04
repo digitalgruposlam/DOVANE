@@ -3,9 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "tsx src/server.ts"
+    "start": "tsx src/server.ts",
+    "build": "echo 'no build'"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.11.0",
     "cors": "^2.8.5",
@@ -13,7 +18,8 @@
     "express": "^4.21.2",
     "google-auth-library": "^11.3.4",
     "mysql2": "^3.14.0",
-    "nodemailer": "^6.10.1"
+    "nodemailer": "^6.10.1",
+    "tsx": "^4.20.3"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -21,7 +27,6 @@
     "@types/express": "^4.17.21",
     "@types/node": "^22.15.21",
     "@types/nodemailer": "^6.4.24",
-    "tsx": "^4.20.3",
     "typescript": "^5.8.3"
   }
 }
