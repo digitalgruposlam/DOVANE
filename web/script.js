@@ -54,7 +54,7 @@ downloadButtons.forEach((button) => {
 
 const motionOk = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const revealNodes = [...document.querySelectorAll(".reveal, .feature-media, .phones")];
+const revealNodes = [...document.querySelectorAll(".reveal, .feature-media, .phones, .browser")];
 
 function revealNow(node) {
   node.classList.add("is-in");

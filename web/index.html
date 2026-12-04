@@ -23,27 +23,67 @@
     <div class="glow glow-a" aria-hidden="true"></div>
     <div class="glow glow-b" aria-hidden="true"></div>
 
-    <header class="top reveal">
-      <img class="top-mark" src="./assets/dovane-wordmark.png" alt="DOVANE" />
+    <header class="nav reveal">
+      <a class="nav-brand" href="./">
+        <img src="./assets/dovane-wordmark.png" alt="DOVANE" />
+      </a>
+      <nav class="nav-links" aria-label="Principal">
+        <a href="#producto">Producto</a>
+        <a href="#vista-web">Vista web</a>
+        <a href="#descargar">Descargar</a>
+      </nav>
+      <a class="nav-cta" href="#descargar">DESCARGAR APK</a>
     </header>
 
     <main>
       <section class="hero" aria-label="Inicio">
-        <div class="hero-stage">
-          <div class="orbit orbit-1" aria-hidden="true"></div>
-          <div class="orbit orbit-2" aria-hidden="true"></div>
-          <div class="hero-brand reveal">
-            <img class="logo" src="./assets/logo.png" alt="DOVANE" />
+        <div class="hero-copy-wrap reveal">
+          <div class="hero-logo-wrap">
+            <div class="orbit orbit-1" aria-hidden="true"></div>
+            <div class="orbit orbit-2" aria-hidden="true"></div>
+            <div class="hero-brand">
+              <img class="logo" src="./assets/logo.png" alt="DOVANE" />
+            </div>
+          </div>
+          <p class="line" id="rotating-line" aria-live="polite">Viste con intención</p>
+          <p class="hero-copy">
+            Armario, outfits y estilo en una sola app. Hecha para vestirte con claridad todos los
+            días.
+          </p>
+          <div class="hero-actions">
+            <a class="cta" id="download-apk" href="#descargar">DESCARGAR APK</a>
+            <a class="cta cta-ghost" href="#vista-web">Ver en web</a>
           </div>
         </div>
-        <p class="line" id="rotating-line" aria-live="polite">Viste con intención</p>
-        <p class="hero-copy reveal delay-1">
-          Armario, outfits y estilo en una sola app. Hecha para vestirte con claridad todos los días.
-        </p>
-        <a class="cta reveal delay-2" id="download-apk" href="#descargar">DESCARGAR APK</a>
+
+        <aside class="hero-device reveal delay-1" aria-hidden="false">
+          <div class="device-shell">
+            <div class="device-notch" aria-hidden="true"></div>
+            <div class="device-screen">
+              <div class="app-top">
+                <span class="app-dot"></span>
+                <img src="./assets/dovane-wordmark.png" alt="" />
+                <span class="app-avatar">M</span>
+              </div>
+              <p class="app-kicker">Hoy</p>
+              <h3 class="app-title">Tu look listo</h3>
+              <div class="app-grid">
+                <img src="./assets/wardrobe.jpg" alt="Prenda en armario" />
+                <img src="./assets/outfit.jpg" alt="Outfit armado" />
+                <img src="./assets/style.jpg" alt="Estilo personal" />
+              </div>
+              <div class="app-bar">
+                <span>Inicio</span>
+                <span class="on">Armario</span>
+                <span>Outfits</span>
+                <span>Shop</span>
+              </div>
+            </div>
+          </div>
+        </aside>
       </section>
 
-      <section class="strip reveal" aria-hidden="true">
+      <section class="strip reveal" aria-label="Galería">
         <div class="strip-track">
           <img src="./assets/wardrobe.jpg" alt="" />
           <img src="./assets/outfit.jpg" alt="" />
@@ -56,6 +96,7 @@
 
       <section class="feature" id="producto">
         <div class="feature-copy reveal">
+          <p class="eyebrow">Armario</p>
           <h2>Tu armario, ordenado</h2>
           <p>
             Escanea prendas, clasifica por color, material y corte, y ten todo listo para armar looks
@@ -69,6 +110,7 @@
 
       <section class="feature feature-reverse">
         <div class="feature-copy reveal">
+          <p class="eyebrow">Outfits</p>
           <h2>Outfits con criterio</h2>
           <p>
             Combina torso, pantalón, calzado y extras con fotos reales. Planifica la semana y guarda
@@ -82,6 +124,7 @@
 
       <section class="feature">
         <div class="feature-copy reveal">
+          <p class="eyebrow">Estilo</p>
           <h2>Presencia con estilo</h2>
           <p>
             DOVANE es la app de moda personal de Grupo SLAM: inteligencia de estilo, sin ruido y con
@@ -93,7 +136,54 @@
         </figure>
       </section>
 
-      <section class="phones reveal" aria-label="Vista de la app">
+      <section class="web-view" id="vista-web" aria-label="Vista web de DOVANE">
+        <div class="web-view-copy reveal">
+          <p class="eyebrow">Vista web</p>
+          <h2>Así se ve DOVANE en pantalla grande</h2>
+          <p>
+            Misma identidad que en el móvil: oscuro, limpio y centrado en tus prendas. En escritorio
+            exploras el armario con más aire; en móvil se compacta sin perder claridad.
+          </p>
+        </div>
+
+        <div class="browser reveal delay-1">
+          <div class="browser-chrome" aria-hidden="true">
+            <span></span><span></span><span></span>
+            <div class="browser-url">dovane.app / armario</div>
+          </div>
+          <div class="browser-body">
+            <aside class="web-side">
+              <img src="./assets/dovane-wordmark.png" alt="" />
+              <button type="button" class="side-link on">Armario</button>
+              <button type="button" class="side-link">Outfits</button>
+              <button type="button" class="side-link">Shop</button>
+              <button type="button" class="side-link">Perfil</button>
+            </aside>
+            <div class="web-main">
+              <div class="web-head">
+                <h3>Armario</h3>
+                <span>12 prendas</span>
+              </div>
+              <div class="web-cards">
+                <article>
+                  <img src="./assets/wardrobe.jpg" alt="Prenda 1" />
+                  <p>Blazer</p>
+                </article>
+                <article>
+                  <img src="./assets/outfit.jpg" alt="Prenda 2" />
+                  <p>Look base</p>
+                </article>
+                <article>
+                  <img src="./assets/style.jpg" alt="Prenda 3" />
+                  <p>Formal</p>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="phones reveal" aria-label="Vista móvil">
         <div class="phone tilt-left">
           <img src="./assets/wardrobe.jpg" alt="Vista del armario en DOVANE" />
         </div>
@@ -109,7 +199,7 @@
         <div class="download-panel reveal">
           <img class="download-icon" src="./assets/icon.png" alt="" aria-hidden="true" />
           <h2>Lleva DOVANE contigo</h2>
-          <p>Versión Android. El archivo APK se publicará aquí cuando esté listo.</p>
+          <p>Versión Android. Cuando la APK esté lista, este botón la descarga.</p>
           <a class="cta" href="#descargar" id="download-apk-bottom">DESCARGAR APK</a>
         </div>
       </section>
@@ -117,6 +207,10 @@
 
     <footer class="foot reveal">
       <img src="./assets/dovane-wordmark.png" alt="" aria-hidden="true" />
+      <div class="foot-links">
+        <a href="./privacy">Privacidad</a>
+        <a href="./terms">Términos</a>
+      </div>
       <p>© <span id="year"></span> DOVANE · Grupo SLAM</p>
     </footer>
 
