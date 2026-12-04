@@ -18,7 +18,6 @@
     },
     "android": {
       "package": "com.dovane.app",
-      "versionCode": 1,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",

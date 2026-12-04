@@ -11,6 +11,8 @@ const downloadButtons = [
   document.getElementById("download-apk"),
   document.getElementById("download-apk-bottom"),
 ];
+const APK_URL =
+  "https://expo.dev/accounts/gruposlam/projects/dovane/builds/3a694001-df86-4c58-a0c2-fec4c6b22f93";
 
 if (yearEl) {
   yearEl.textContent = String(new Date().getFullYear());
@@ -37,15 +39,7 @@ if (lineEl) {
 
 function onDownloadClick(event) {
   event.preventDefault();
-  const button = event.currentTarget;
-  if (!(button instanceof HTMLElement)) return;
-  const previous = button.textContent;
-  button.classList.add("is-soon");
-  button.textContent = "PRÓXIMAMENTE";
-  window.setTimeout(() => {
-    button.textContent = previous || "DESCARGAR APK";
-    button.classList.remove("is-soon");
-  }, 1600);
+  window.open(APK_URL, "_blank", "noopener,noreferrer");
 }
 
 downloadButtons.forEach((button) => {
