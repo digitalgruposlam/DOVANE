@@ -29,14 +29,14 @@
       </a>
       <nav class="nav-links" aria-label="Principal">
         <a href="#producto">Producto</a>
-        <a href="#vista-web">Vista web</a>
+        <a href="#galeria">Galería</a>
         <a href="#descargar">Descargar</a>
       </nav>
       <a class="nav-cta" href="#descargar">DESCARGAR APK</a>
     </header>
 
     <main>
-      <section class="hero" aria-label="Inicio">
+      <section class="hero hero-site" aria-label="Inicio">
         <div class="hero-copy-wrap reveal">
           <div class="hero-logo-wrap">
             <div class="orbit orbit-1" aria-hidden="true"></div>
@@ -47,43 +47,27 @@
           </div>
           <p class="line" id="rotating-line" aria-live="polite">Viste con intención</p>
           <p class="hero-copy">
-            Armario, outfits y estilo en una sola app. Hecha para vestirte con claridad todos los
-            días.
+            Armario, outfits y estilo en una sola app para Android. Esta web es la presencia digital
+            de DOVANE; la experiencia completa vive en la APK.
           </p>
           <div class="hero-actions">
             <a class="cta" id="download-apk" href="#descargar">DESCARGAR APK</a>
-            <a class="cta cta-ghost" href="#vista-web">Ver en web</a>
+            <a class="cta cta-ghost" href="#producto">Conocer producto</a>
           </div>
         </div>
 
-        <aside class="hero-device reveal delay-1">
-          <div class="device-shell">
-            <div class="device-notch" aria-hidden="true"></div>
-            <div class="device-screen">
-              <div class="app-top">
-                <span class="app-dot"></span>
-                <img src="./assets/dovane-wordmark.png" alt="" />
-                <span class="app-avatar">M</span>
-              </div>
-              <p class="app-kicker">Hoy</p>
-              <h3 class="app-title">Tu look listo</h3>
-              <div class="app-grid">
-                <img src="./assets/closet-home.jpg" alt="Armario en casa" />
-                <img src="./assets/everyday-flatlay.jpg" alt="Outfit diario" />
-                <img src="./assets/street-look.jpg" alt="Look de calle" />
-              </div>
-              <div class="app-bar">
-                <span>Inicio</span>
-                <span class="on">Armario</span>
-                <span>Outfits</span>
-                <span>Shop</span>
-              </div>
+        <aside class="hero-panel reveal delay-1">
+          <div class="panel-frame">
+            <img src="./assets/closet-home.jpg" alt="Armario real con luz natural" />
+            <div class="panel-caption">
+              <span>DOVANE</span>
+              <p>Tu armario, con intención</p>
             </div>
           </div>
         </aside>
       </section>
 
-      <section class="strip reveal" aria-label="Galería">
+      <section class="strip reveal" id="galeria" aria-label="Galería">
         <div class="strip-track">
           <img src="./assets/closet-home.jpg" alt="" />
           <img src="./assets/street-look.jpg" alt="" />
@@ -104,7 +88,7 @@
         <div class="mosaic-copy">
           <p class="eyebrow">Real</p>
           <h2>Prendas como las usas</h2>
-          <p>Fotos con luz natural, textura y vida diaria. Menos estudio perfecto, más armario real.</p>
+          <p>Fotos con luz natural, textura y vida diaria. La app las organiza; tú decides el look.</p>
         </div>
         <div class="mosaic-grid">
           <img class="m1" src="./assets/closet-home.jpg" alt="Closet en casa con luz natural" />
@@ -148,8 +132,8 @@
           <p class="eyebrow">Estilo</p>
           <h2>Presencia con estilo</h2>
           <p>
-            DOVANE es la app de moda personal de Grupo SLAM: inteligencia de estilo, sin ruido y con
-            una experiencia limpia.
+            DOVANE es la app Android de moda personal de Grupo SLAM. Esta página presenta el
+            producto; el uso diario es en el teléfono con la APK.
           </p>
         </div>
         <figure class="feature-media reveal delay-1">
@@ -157,82 +141,28 @@
         </figure>
       </section>
 
-      <section class="web-view" id="vista-web" aria-label="Vista web de DOVANE">
-        <div class="web-view-copy reveal">
-          <p class="eyebrow">Vista web</p>
-          <h2>Así se ve DOVANE en pantalla grande</h2>
+      <section class="site-showcase reveal" aria-label="Presencia digital">
+        <div class="site-showcase-copy">
+          <p class="eyebrow">Presencia</p>
+          <h2>Web para conocer DOVANE</h2>
           <p>
-            Misma identidad que en el móvil: oscuro, limpio y centrado en tus prendas. En escritorio
-            exploras el armario con más aire; en móvil se compacta sin perder claridad.
+            Aquí cuentas la marca, muestras el estilo y diriges a la descarga. No hay app web móvil:
+            la experiencia completa está en Android.
           </p>
         </div>
-
-        <div class="browser reveal delay-1">
-          <div class="browser-chrome" aria-hidden="true">
-            <span></span><span></span><span></span>
-            <div class="browser-url">dovane.app / armario</div>
-          </div>
-          <div class="browser-body">
-            <aside class="web-side">
-              <img src="./assets/dovane-wordmark.png" alt="" />
-              <button type="button" class="side-link on">Armario</button>
-              <button type="button" class="side-link">Outfits</button>
-              <button type="button" class="side-link">Shop</button>
-              <button type="button" class="side-link">Perfil</button>
-            </aside>
-            <div class="web-main">
-              <div class="web-head">
-                <h3>Armario</h3>
-                <span>12 prendas</span>
-              </div>
-              <div class="web-cards">
-                <article>
-                  <img src="./assets/closet-home.jpg" alt="Closet" />
-                  <p>Closet</p>
-                </article>
-                <article>
-                  <img src="./assets/everyday-flatlay.jpg" alt="Diario" />
-                  <p>Diario</p>
-                </article>
-                <article>
-                  <img src="./assets/street-look.jpg" alt="Calle" />
-                  <p>Calle</p>
-                </article>
-                <article>
-                  <img src="./assets/fabrics-shelf.jpg" alt="Texturas" />
-                  <p>Texturas</p>
-                </article>
-                <article>
-                  <img src="./assets/mirror-casual.jpg" alt="Casual" />
-                  <p>Casual</p>
-                </article>
-                <article>
-                  <img src="./assets/outfit.jpg" alt="Base" />
-                  <p>Base</p>
-                </article>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="phones reveal" aria-label="Vista móvil">
-        <div class="phone tilt-left">
-          <img src="./assets/fabrics-shelf.jpg" alt="Texturas en DOVANE" />
-        </div>
-        <div class="phone tilt-center">
-          <img src="./assets/mirror-casual.jpg" alt="Look casual en DOVANE" />
-        </div>
-        <div class="phone tilt-right">
-          <img src="./assets/street-look.jpg" alt="Look urbano en DOVANE" />
+        <div class="showcase-board">
+          <img src="./assets/closet-home.jpg" alt="" />
+          <img src="./assets/fabrics-shelf.jpg" alt="" />
+          <img src="./assets/street-look.jpg" alt="" />
+          <img src="./assets/mirror-casual.jpg" alt="" />
         </div>
       </section>
 
       <section class="download" id="descargar">
         <div class="download-panel reveal">
           <img class="download-icon" src="./assets/icon.png" alt="" aria-hidden="true" />
-          <h2>Lleva DOVANE contigo</h2>
-          <p>Versión Android. Cuando la APK esté lista, este botón la descarga.</p>
+          <h2>Instala DOVANE en Android</h2>
+          <p>La app no corre como web móvil. Descarga la APK e instálala en tu teléfono.</p>
           <a class="cta" href="#descargar" id="download-apk-bottom">DESCARGAR APK</a>
         </div>
       </section>
