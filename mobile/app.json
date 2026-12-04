@@ -25,8 +25,9 @@
       "package": "com.dovane.app",
       "versionCode": 1,
       "permissions": [
-        "CAMERA",
-        "READ_MEDIA_IMAGES"
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#000000",
@@ -48,6 +49,11 @@
         }
       ],
       "expo-web-browser"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9c6b7dac-5efc-4f6f-b7f6-45379be2c11b"
+      }
+    }
   }
 }
