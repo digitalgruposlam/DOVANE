@@ -5,6 +5,7 @@
 
 node_modules/
 backend/uploads/
+backend/scripts/*-dovane.sql
 .expo/
 dist/
 web-build/

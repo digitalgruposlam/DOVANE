@@ -21,6 +21,7 @@ import { WARDROBE_STEPS, WardrobeStep } from "../outfit/wardrobe";
 import { addGarment, GarmentAttributes } from "../outfit/userWardrobe";
 import { vaneGold } from "../theme/gold";
 import { colors, getThemeMode, radius, type, liveStyles } from "../theme/ios";
+import { normalizeCapturedImage } from "../utils/normalizeImage";
 
 type Props = NativeStackScreenProps<RootStackParamList, "AddGarment">;
 
@@ -115,23 +116,29 @@ export default function AddGarmentView({ navigation }: Props) {
       source === "camera"
         ? await ImagePicker.launchCameraAsync({
             mediaTypes: ["images"],
-            quality: 0.55,
-            base64: true,
+            quality: 0.8,
+            exif: true,
           })
         : await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ["images"],
-            quality: 0.55,
-            base64: true,
+            quality: 0.8,
+            exif: true,
           });
 
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
-    const mimeType = asset.mimeType ?? "image/jpeg";
     setDraft(null);
-    setPreviewUri(asset.uri);
     setBusy(true);
     try {
-      const imageBase64 = asset.base64 ?? (await readUriAsBase64(asset.uri));
+      const normalized = await normalizeCapturedImage({
+        uri: asset.uri,
+        width: asset.width,
+        height: asset.height,
+        exif: asset.exif as Record<string, unknown> | undefined,
+      });
+      const mimeType = normalized.mimeType;
+      setPreviewUri(normalized.uri);
+      const imageBase64 = normalized.base64 ?? (await readUriAsBase64(normalized.uri));
       const scan = await analyzeGarmentPhoto({ imageBase64, mimeType });
 
       if (!scan.accepted) {
@@ -148,8 +155,8 @@ export default function AddGarmentView({ navigation }: Props) {
       }
 
       setDraft({
-        uri: asset.uri,
-        base64: asset.base64 ?? undefined,
+        uri: normalized.uri,
+        base64: normalized.base64,
         mimeType,
         name: scan.name?.trim() || "Prenda",
         step: scan.step,

@@ -69,16 +69,33 @@ function toIsoDate(value: unknown) {
   return raw;
 }
 
+function mysqlPoolOptions(): mysql.PoolOptions {
+  const sslEnabled = ["1", "true", "yes", "require"].includes(
+    String(process.env.MYSQL_SSL ?? "").trim().toLowerCase(),
+  );
+  return {
+    host: process.env.MYSQL_HOST ?? "localhost",
+    port: Number(process.env.MYSQL_PORT ?? 3306),
+    user: process.env.MYSQL_USER ?? "root",
+    password: process.env.MYSQL_PASSWORD ?? "",
+    database: process.env.MYSQL_DATABASE ?? "dovane",
+    connectionLimit: Number(process.env.MYSQL_POOL_SIZE ?? 4),
+    waitForConnections: true,
+    enableKeepAlive: true,
+    ...(sslEnabled
+      ? {
+          ssl: {
+            // TiDB Cloud / managed MySQL usan certificado gestionado.
+            rejectUnauthorized: process.env.MYSQL_SSL_REJECT_UNAUTHORIZED !== "false",
+          },
+        }
+      : {}),
+  };
+}
+
 export async function initStore() {
   try {
-    const next = mysql.createPool({
-      host: process.env.MYSQL_HOST ?? "localhost",
-      port: Number(process.env.MYSQL_PORT ?? 3306),
-      user: process.env.MYSQL_USER ?? "root",
-      password: process.env.MYSQL_PASSWORD ?? "",
-      database: process.env.MYSQL_DATABASE ?? "dovane",
-      connectionLimit: 4,
-    });
+    const next = mysql.createPool(mysqlPoolOptions());
     await next.query("SELECT 1");
     await next.query(`
       CREATE TABLE IF NOT EXISTS users (
@@ -103,7 +120,8 @@ export async function initStore() {
     `);
     await ensureUserDataTables(next);
     pool = next;
-    console.log("MySQL listo");
+    const where = process.env.MYSQL_HOST ?? "localhost";
+    console.log(`MySQL listo (${where})`);
   } catch (error) {
     pool = null;
     const message = error instanceof Error ? error.message : "sin detalle";

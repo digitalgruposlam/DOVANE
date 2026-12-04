@@ -13,6 +13,7 @@ import * as ImagePicker from "expo-image-picker";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useFocusEffect } from "@react-navigation/native";
 import { reviewOutfitPhoto, uploadImage } from "../auth/api";
+import { normalizeCapturedImage } from "../utils/normalizeImage";
 import { PillButton, ScreenShell } from "../components/ScreenShell";
 import { RootStackParamList } from "../navigation/types";
 import {
@@ -113,21 +114,30 @@ export default function StylePhotosView({ navigation, route }: Props) {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      quality: 0.5,
-      base64: true,
+      quality: 0.8,
+      exif: true,
     });
     if (result.canceled || !result.assets[0]) return;
 
     const asset = result.assets[0];
     const id = `style-${Date.now()}`;
-    const mimeType = asset.mimeType ?? "image/jpeg";
     setPhotos((current) => [
       ...current,
       { id, uri: asset.uri, status: "reviewing", message: "Revisando…" },
     ]);
 
     try {
-      const imageBase64 = asset.base64 ?? (await readUriAsBase64(asset.uri));
+      const normalized = await normalizeCapturedImage({
+        uri: asset.uri,
+        width: asset.width,
+        height: asset.height,
+        exif: asset.exif as Record<string, unknown> | undefined,
+      });
+      const mimeType = normalized.mimeType;
+      setPhotos((current) =>
+        current.map((photo) => (photo.id === id ? { ...photo, uri: normalized.uri } : photo)),
+      );
+      const imageBase64 = normalized.base64 ?? (await readUriAsBase64(normalized.uri));
       const review = await reviewOutfitPhoto({ imageBase64, mimeType });
       if (!review.accepted) {
         setPhotos((current) =>
@@ -146,7 +156,7 @@ export default function StylePhotosView({ navigation, route }: Props) {
 
       const stableUri = await persistAccepted({
         id,
-        uri: asset.base64 ? `data:${mimeType};base64,${asset.base64}` : asset.uri,
+        uri: normalized.base64 ? `data:${mimeType};base64,${normalized.base64}` : normalized.uri,
         mimeType,
       });
 
