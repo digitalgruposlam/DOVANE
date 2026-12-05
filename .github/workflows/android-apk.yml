@@ -20,6 +20,8 @@ jobs:
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 954850594280-dn99ho6l419imt31ncmju0ktkjbd6iug.apps.googleusercontent.com
       EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: 954850594280-8lssvmrrv7rmk2mvfl209ihce9fmt22f.apps.googleusercontent.com
       EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 954850594280-n4v4vfog71ks169fis69vfsr5ltpmp2i.apps.googleusercontent.com
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,14 +39,21 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3.2.2
-        with:
-          packages: tools platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.1.12297006 cmake;3.22.1
-
-      - name: Accept Android licenses
-        run: yes | sdkmanager --licenses >/dev/null || true
+      # GitHub runners already include an Android SDK; just install the packages we need.
+      - name: Install Android packages
         working-directory: .
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME" || true
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.1.12297006" \
+            "cmake;3.22.1" || true
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
       - name: Install deps
         run: npm ci
