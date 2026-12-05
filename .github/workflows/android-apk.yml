@@ -85,3 +85,15 @@ jobs:
           name: DOVANE-apk
           path: mobile/dist/DOVANE.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release with DOVANE.apk
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: DOVANE Android APK
+          body: Instalador Android de DOVANE. Descarga directa del archivo DOVANE.apk.
+          files: mobile/dist/DOVANE.apk
+          make_latest: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
