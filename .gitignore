@@ -10,3 +10,8 @@ backend/scripts/*-dovane.sql
 dist/
 web-build/
 web/downloads/*.apk
+mobile/credentials/*.keystore
+mobile/credentials/*.jks
+mobile/credentials/keystore.properties
+mobile/android/
+*.apk

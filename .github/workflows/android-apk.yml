@@ -1,0 +1,73 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Prebuild Android
+        run: npx expo prebuild --platform android --non-interactive
+        env:
+          CI: "1"
+          EXPO_PUBLIC_API_URL: https://dovane.onrender.com
+          EXPO_PUBLIC_APP_SCHEME: dovane
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 954850594280-dn99ho6l419imt31ncmju0ktkjbd6iug.apps.googleusercontent.com
+          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: 954850594280-8lssvmrrv7rmk2mvfl209ihce9fmt22f.apps.googleusercontent.com
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 954850594280-n4v4vfog71ks169fis69vfsr5ltpmp2i.apps.googleusercontent.com
+
+      - name: Tune Gradle
+        run: |
+          props=android/gradle.properties
+          sed -i 's/reactNativeArchitectures=.*/reactNativeArchitectures=arm64-v8a/' "$props"
+          sed -i 's/newArchEnabled=true/newArchEnabled=false/' "$props"
+
+      - name: Assemble Release APK
+        working-directory: mobile/android
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+        env:
+          EXPO_PUBLIC_API_URL: https://dovane.onrender.com
+          EXPO_PUBLIC_APP_SCHEME: dovane
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 954850594280-dn99ho6l419imt31ncmju0ktkjbd6iug.apps.googleusercontent.com
+          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: 954850594280-8lssvmrrv7rmk2mvfl209ihce9fmt22f.apps.googleusercontent.com
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 954850594280-n4v4vfog71ks169fis69vfsr5ltpmp2i.apps.googleusercontent.com
+
+      - name: Package DOVANE.apk
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/DOVANE.apk
+          ls -lh dist/DOVANE.apk
+          keytool -printcert -jarfile dist/DOVANE.apk | sed -n 's/.*SHA1: //p; s/.*SHA256: //p' || true
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DOVANE-apk
+          path: mobile/dist/DOVANE.apk
+          if-no-files-found: error
