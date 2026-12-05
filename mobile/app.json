@@ -2,7 +2,7 @@
   "expo": {
     "name": "DOVANE",
     "slug": "dovane",
-    "scheme": "dovane",
+    "scheme": ["dovane", "com.dovane.app"],
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -29,7 +29,23 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": ["BROWSABLE", "DEFAULT"],
+          "data": [
+            {
+              "scheme": "com.dovane.app",
+              "pathPrefix": "/"
+            },
+            {
+              "scheme": "dovane",
+              "pathPrefix": "/"
+            }
+          ]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
