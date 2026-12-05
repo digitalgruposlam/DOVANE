@@ -4,7 +4,9 @@ import {
   Animated,
   Easing,
   Image,
+  Keyboard,
   LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,7 +49,21 @@ export default function AddGarmentView({ navigation }: Props) {
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [scanHeight, setScanHeight] = useState(0);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scanAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const subtypes = useMemo(() => {
     if (!draft) return [];
@@ -231,8 +247,17 @@ export default function AddGarmentView({ navigation }: Props) {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: Math.max(insets.bottom, 28) }]}
+        contentContainerStyle={[
+          styles.scroll,
+          {
+            paddingBottom:
+              Math.max(insets.bottom, 28) +
+              (keyboardHeight > 0 ? Math.max(0, keyboardHeight - insets.bottom) : 0),
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.lead}>
