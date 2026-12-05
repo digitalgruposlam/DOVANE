@@ -14,6 +14,12 @@ jobs:
     defaults:
       run:
         working-directory: mobile
+    env:
+      EXPO_PUBLIC_API_URL: https://dovane.onrender.com
+      EXPO_PUBLIC_APP_SCHEME: dovane
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 954850594280-dn99ho6l419imt31ncmju0ktkjbd6iug.apps.googleusercontent.com
+      EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: 954850594280-8lssvmrrv7rmk2mvfl209ihce9fmt22f.apps.googleusercontent.com
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 954850594280-n4v4vfog71ks169fis69vfsr5ltpmp2i.apps.googleusercontent.com
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,10 +35,16 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 17
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v3.2.2
+        with:
+          packages: tools platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.1.12297006 cmake;3.22.1
+
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses >/dev/null || true
+        working-directory: .
 
       - name: Install deps
         run: npm ci
@@ -41,11 +53,6 @@ jobs:
         run: npx expo prebuild --platform android --non-interactive
         env:
           CI: "1"
-          EXPO_PUBLIC_API_URL: https://dovane.onrender.com
-          EXPO_PUBLIC_APP_SCHEME: dovane
-          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 954850594280-dn99ho6l419imt31ncmju0ktkjbd6iug.apps.googleusercontent.com
-          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: 954850594280-8lssvmrrv7rmk2mvfl209ihce9fmt22f.apps.googleusercontent.com
-          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 954850594280-n4v4vfog71ks169fis69vfsr5ltpmp2i.apps.googleusercontent.com
 
       - name: Tune Gradle
         run: |
@@ -56,19 +63,12 @@ jobs:
       - name: Assemble Release APK
         working-directory: mobile/android
         run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
-        env:
-          EXPO_PUBLIC_API_URL: https://dovane.onrender.com
-          EXPO_PUBLIC_APP_SCHEME: dovane
-          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 954850594280-dn99ho6l419imt31ncmju0ktkjbd6iug.apps.googleusercontent.com
-          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: 954850594280-8lssvmrrv7rmk2mvfl209ihce9fmt22f.apps.googleusercontent.com
-          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 954850594280-n4v4vfog71ks169fis69vfsr5ltpmp2i.apps.googleusercontent.com
 
       - name: Package DOVANE.apk
         run: |
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk dist/DOVANE.apk
           ls -lh dist/DOVANE.apk
-          keytool -printcert -jarfile dist/DOVANE.apk | sed -n 's/.*SHA1: //p; s/.*SHA256: //p' || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
