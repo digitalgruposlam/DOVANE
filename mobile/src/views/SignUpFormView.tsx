@@ -1,8 +1,6 @@
 import { useTheme } from "../theme/ThemeContext";
-import { ComponentProps, ReactNode, useState } from "react";
+import { ComponentProps, ReactNode, useRef, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -67,6 +65,7 @@ export default function SignUpFormView({ navigation, route }: Props) {
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   const birthIso = toIsoDate(birth);
   const birthError =
@@ -137,75 +136,83 @@ export default function SignUpFormView({ navigation, route }: Props) {
         </View>
       }
     >
-      <KeyboardAvoidingView
+      <ScrollView
+        ref={scrollRef}
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}
-        >
-          <LabeledField
-            label="Nombre"
-            required
-            value={name}
-            onChangeText={setName}
-            autoCapitalize="words"
-          />
-          <LabeledField
-            label="Fecha de nacimiento"
-            required
-            value={birth}
-            onChangeText={(value) => setBirth(maskDate(value))}
-            placeholder="DD/MM/AAAA"
-            keyboardType="number-pad"
-          />
-          {birthError ? <Text style={styles.fieldError}>{birthError}</Text> : null}
+        <LabeledField
+          label="Nombre"
+          required
+          value={name}
+          onChangeText={setName}
+          autoCapitalize="words"
+        />
+        <LabeledField
+          label="Fecha de nacimiento"
+          required
+          value={birth}
+          onChangeText={(value) => setBirth(maskDate(value))}
+          placeholder="DD/MM/AAAA"
+          keyboardType="number-pad"
+        />
+        {birthError ? <Text style={styles.fieldError}>{birthError}</Text> : null}
 
-          {isEmail ? (
-            <>
-              <LabeledField
-                label="Correo"
-                required
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-              />
-              <LabeledField
-                label="Contraseña"
-                required
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-                onFocus={() => setPasswordFocused(true)}
-                textContentType="newPassword"
-                trailing={
-                  <Pressable onPress={() => setShowPassword((current) => !current)} hitSlop={8}>
-                    <Text style={styles.reveal}>{showPassword ? "Ocultar" : "Mostrar"}</Text>
-                  </Pressable>
-                }
-              />
-              <LabeledField
-                label="Confirmar contraseña"
-                required
-                value={confirm}
-                onChangeText={setConfirm}
-                secureTextEntry={!showPassword}
-                textContentType="newPassword"
-              />
-              {confirmTouched ? (
-                <Text style={[styles.match, confirmOk ? styles.matchOk : styles.matchBad]}>
-                  {confirmOk ? "Las contraseñas coinciden" : "Las contraseñas no coinciden"}
-                </Text>
-              ) : null}
-              {passwordFocused || password.length > 0 ? <PasswordMeter password={password} /> : null}
-            </>
-          ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        {isEmail ? (
+          <>
+            <LabeledField
+              label="Correo"
+              required
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              onFocus={() => {
+                requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 120, animated: true }));
+              }}
+            />
+            <LabeledField
+              label="Contraseña"
+              required
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              onFocus={() => {
+                setPasswordFocused(true);
+                requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 220, animated: true }));
+              }}
+              textContentType="newPassword"
+              trailing={
+                <Pressable onPress={() => setShowPassword((current) => !current)} hitSlop={8}>
+                  <Text style={styles.reveal}>{showPassword ? "Ocultar" : "Mostrar"}</Text>
+                </Pressable>
+              }
+            />
+            <LabeledField
+              label="Confirmar contraseña"
+              required
+              value={confirm}
+              onChangeText={setConfirm}
+              secureTextEntry={!showPassword}
+              textContentType="newPassword"
+              onFocus={() => {
+                requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+              }}
+            />
+            {confirmTouched ? (
+              <Text style={[styles.match, confirmOk ? styles.matchOk : styles.matchBad]}>
+                {confirmOk ? "Las contraseñas coinciden" : "Las contraseñas no coinciden"}
+              </Text>
+            ) : null}
+            {passwordFocused || password.length > 0 ? <PasswordMeter password={password} /> : null}
+          </>
+        ) : null}
+      </ScrollView>
     </ScreenShell>
   );
 }

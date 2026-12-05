@@ -240,9 +240,9 @@ export function VaneChat({ onSaved }: VaneChatProps) {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={styles.wrap}
-      keyboardVerticalOffset={8}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 24}
     >
       <ScrollView
         ref={scrollRef}

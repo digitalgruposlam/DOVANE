@@ -1,8 +1,6 @@
 import { useTheme } from "../theme/ThemeContext";
 import { ComponentProps, lazy, ReactNode, Suspense, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -92,44 +90,42 @@ export default function SignInView({ navigation }: Props) {
         </View>
       }
     >
-      <KeyboardAvoidingView
+      <ScrollView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}
-        >
-          <Field
-            label="Correo"
-            required
-            value={email}
-            onChangeText={setEmail}
-            placeholder="tu@correo.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-          />
-          <Field
-            label="Contraseña"
-            required
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Tu contraseña"
-            secureTextEntry={!showPassword}
-            textContentType="password"
-            trailing={
-              <Pressable onPress={() => setShowPassword((current) => !current)} hitSlop={8}>
-                <Text style={styles.reveal}>{showPassword ? "Ocultar" : "Mostrar"}</Text>
-              </Pressable>
-            }
-          />
-          <Pressable onPress={() => navigation.navigate("SignUpMethod")} style={styles.create}>
-            <Text style={styles.createText}>¿No tienes cuenta? Crear cuenta</Text>
-          </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        <Field
+          label="Correo"
+          required
+          value={email}
+          onChangeText={setEmail}
+          placeholder="tu@correo.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+        />
+        <Field
+          label="Contraseña"
+          required
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Tu contraseña"
+          secureTextEntry={!showPassword}
+          textContentType="password"
+          trailing={
+            <Pressable onPress={() => setShowPassword((current) => !current)} hitSlop={8}>
+              <Text style={styles.reveal}>{showPassword ? "Ocultar" : "Mostrar"}</Text>
+            </Pressable>
+          }
+        />
+        <Pressable onPress={() => navigation.navigate("SignUpMethod")} style={styles.create}>
+          <Text style={styles.createText}>¿No tienes cuenta? Crear cuenta</Text>
+        </Pressable>
+      </ScrollView>
     </ScreenShell>
   );
 }

@@ -1,8 +1,6 @@
 import { useTheme } from "../theme/ThemeContext";
 import { useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -133,38 +131,35 @@ export default function BodyMetricsView({ navigation, route }: Props) {
         </View>
       }
     >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        {step === "height" || step === "weight" ? (
-          <View style={styles.scroll}>
-            <View style={styles.pickerCard}>
-              {step === "height" ? (
-                <HeightPicker valueCm={heightCm} onChange={setHeightCm} />
-              ) : (
-                <WeightPicker valueKg={weightKg} onChange={setWeightKg} />
-              )}
-            </View>
+      {step === "height" || step === "weight" ? (
+        <View style={[styles.flex, styles.scroll]}>
+          <View style={styles.pickerCard}>
+            {step === "height" ? (
+              <HeightPicker valueCm={heightCm} onChange={setHeightCm} />
+            ) : (
+              <WeightPicker valueKg={weightKg} onChange={setWeightKg} />
+            )}
           </View>
-        ) : (
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.scroll}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.sizesWrap}>
-              <View style={styles.summary}>
-                <SummaryRow label="Estatura" value={`${heightCm.toFixed(1)} cm`} />
-                <SummaryRow label="Peso" value={`${weightKg.toFixed(1)} kg`} last />
-              </View>
-              <ChipBlock label="Arriba" required options={TOP_SIZES} value={top} onChange={setTop} />
-              <ChipBlock label="Pantalón" required options={PANT_SIZES} value={pants} onChange={setPants} />
-              <ChipBlock label="Tenis" required options={SHOE_SIZES} value={shoes} onChange={setShoes} />
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.flex}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.sizesWrap}>
+            <View style={styles.summary}>
+              <SummaryRow label="Estatura" value={`${heightCm.toFixed(1)} cm`} />
+              <SummaryRow label="Peso" value={`${weightKg.toFixed(1)} kg`} last />
             </View>
-          </ScrollView>
-        )}
-      </KeyboardAvoidingView>
+            <ChipBlock label="Arriba" required options={TOP_SIZES} value={top} onChange={setTop} />
+            <ChipBlock label="Pantalón" required options={PANT_SIZES} value={pants} onChange={setPants} />
+            <ChipBlock label="Tenis" required options={SHOE_SIZES} value={shoes} onChange={setShoes} />
+          </View>
+        </ScrollView>
+      )}
     </ScreenShell>
   );
 }
