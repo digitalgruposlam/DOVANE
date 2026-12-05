@@ -7,13 +7,6 @@ const LINES = [
 
 const lineEl = document.getElementById("rotating-line");
 const yearEl = document.getElementById("year");
-const downloadButtons = [
-  document.getElementById("download-apk"),
-  document.getElementById("download-apk-bottom"),
-];
-const APK_URL =
-  "https://expo.dev/accounts/gruposlam/projects/dovane/builds/3a694001-df86-4c58-a0c2-fec4c6b22f93";
-
 if (yearEl) {
   yearEl.textContent = String(new Date().getFullYear());
 }
@@ -36,15 +29,6 @@ if (lineEl) {
     showLine(lineIndex);
   }, 3200);
 }
-
-function onDownloadClick(event) {
-  event.preventDefault();
-  window.open(APK_URL, "_blank", "noopener,noreferrer");
-}
-
-downloadButtons.forEach((button) => {
-  if (button) button.addEventListener("click", onDownloadClick);
-});
 
 const motionOk = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 

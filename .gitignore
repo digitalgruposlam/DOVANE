@@ -9,3 +9,4 @@ backend/scripts/*-dovane.sql
 .expo/
 dist/
 web-build/
+web/downloads/*.apk
