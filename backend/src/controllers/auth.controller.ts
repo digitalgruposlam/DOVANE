@@ -19,7 +19,7 @@ import {
   verifyPassword,
 } from "../models/user.model.js";
 import { clearUserData } from "../models/userData.model.js";
-import { verifyGoogleIdToken } from "../services/google.service.js";
+import { verifyGoogleAuthCode, verifyGoogleIdToken } from "../services/google.service.js";
 
 export async function emailStart(req: Request, res: Response) {
   try {
@@ -128,13 +128,16 @@ export async function emailLogin(req: Request, res: Response) {
 
 export async function googleLogin(req: Request, res: Response) {
   try {
-    const idToken = String(req.body?.idToken ?? "");
+    const idToken = String(req.body?.idToken ?? "").trim();
+    const code = String(req.body?.code ?? "").trim();
     const birthDate = req.body?.birthDate ? String(req.body.birthDate) : undefined;
-    if (!idToken) {
-      res.status(400).json({ message: "Falta el token de Google." });
+    if (!idToken && !code) {
+      res.status(400).json({ message: "Falta el token o el código de Google." });
       return;
     }
-    const google = await verifyGoogleIdToken(idToken);
+    const google = code
+      ? await verifyGoogleAuthCode(code)
+      : await verifyGoogleIdToken(idToken);
     const profile = await upsertGoogleUser({
       email: google.email,
       name: google.name,

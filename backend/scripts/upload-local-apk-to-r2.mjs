@@ -7,7 +7,10 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 dotenv.config({ path: path.resolve(root, "backend/.env") });
 
-const localPath = path.resolve(root, "web/downloads/DOVANE.apk");
+const localPath = path.resolve(
+  root,
+  process.argv[2] || "web/downloads/DOVANE.apk",
+);
 const key = "downloads/DOVANE.apk";
 const publicUrl = String(process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "");
 const size = statSync(localPath).size;

@@ -85,7 +85,7 @@ type WelcomeViewProps = {
 };
 
 export default function WelcomeView({ onCreateAccount, onSignIn }: WelcomeViewProps) {
-  useTheme();
+  const { mode } = useTheme();
   const [lineIndex, setLineIndex] = useState(0);
   const logo = useRef(new Animated.Value(0)).current;
   const float = useRef(new Animated.Value(0)).current;
@@ -175,6 +175,7 @@ export default function WelcomeView({ onCreateAccount, onSignIn }: WelcomeViewPr
                 source={require("../../assets/logo.png")}
                 style={styles.logo}
                 resizeMode="contain"
+                tintColor={mode === "light" ? "#000000" : "#FFFFFF"}
                 accessibilityLabel="DOVANE"
               />
             </View>

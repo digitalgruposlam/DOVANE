@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { loginWithGoogle, type ApiProfile } from "../auth/api";
 import { googleConfigured, useGoogleAuthRequest } from "../auth/googleAuth";
+import { mountGoogleSignInButton } from "../auth/googleWeb";
 import { GoogleMark } from "./GoogleMark";
 import { colors, liveStyles, radius, type } from "../theme/ios";
 import { useTheme } from "../theme/ThemeContext";
@@ -22,10 +23,13 @@ export function GoogleSignInButton({
 }: Props) {
   useTheme();
   const [busy, setBusy] = useState(false);
+  const isWeb = Platform.OS === "web";
+  const webHostRef = useRef<View>(null);
+  const onTokenRef = useRef<(idToken: string) => void>(() => {});
   const [request, response, promptAsync] = useGoogleAuthRequest();
 
   useEffect(() => {
-    if (!response) return;
+    if (isWeb || !response) return;
     if (response.type === "error") {
       const code = response.params?.error || response.errorCode || "";
       const redirect = request?.redirectUri;
@@ -46,10 +50,10 @@ export function GoogleSignInButton({
       onError?.("Google no devolvió token.");
       return;
     }
-    void finish(idToken);
-  }, [response]);
+    void finishWithIdToken(idToken);
+  }, [response, isWeb]);
 
-  async function finish(idToken: string) {
+  async function finishWithIdToken(idToken: string) {
     setBusy(true);
     try {
       const profile = await loginWithGoogle({ idToken });
@@ -61,6 +65,26 @@ export function GoogleSignInButton({
     }
   }
 
+  onTokenRef.current = (idToken: string) => {
+    void finishWithIdToken(idToken);
+  };
+
+  useEffect(() => {
+    if (!isWeb) return;
+    const parent = webHostRef.current as unknown as HTMLElement | null;
+    if (!parent) return;
+    let alive = true;
+    void mountGoogleSignInButton(parent, (idToken) => {
+      if (alive) onTokenRef.current(idToken);
+    }).catch((cause) => {
+      if (!alive) return;
+      onError?.(cause instanceof Error ? cause.message : "Google no está listo.");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isWeb, onError]);
+
   async function onPress() {
     if (!googleConfigured()) {
       onError?.("Falta configurar Google en .env");
@@ -71,6 +95,12 @@ export function GoogleSignInButton({
     } catch (cause) {
       onError?.(cause instanceof Error ? cause.message : "Google no está listo.");
     }
+  }
+
+  if (isWeb) {
+    return (
+      <View ref={webHostRef} style={[styles.webHost, (disabled || busy) && styles.pressed]} />
+    );
   }
 
   return (
@@ -100,6 +130,12 @@ const styles = liveStyles(() =>
       paddingHorizontal: 18,
     },
     pressed: { opacity: 0.85 },
+    webHost: {
+      width: "100%",
+      minHeight: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     row: { flexDirection: "row", alignItems: "center", gap: 10 },
     label: { ...type.body, color: colors.label, fontWeight: "600" },
   }),

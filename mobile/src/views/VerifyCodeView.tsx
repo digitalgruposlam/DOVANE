@@ -39,7 +39,7 @@ export default function VerifyCodeView({ navigation, route }: Props) {
       });
       navigation.reset({
         index: 0,
-        routes: [{ name: "StylePhotos", params: { name: nextName } }],
+        routes: [{ name: "BodyMetrics", params: { name: nextName } }],
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Ese código no es.");

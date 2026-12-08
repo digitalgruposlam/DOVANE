@@ -63,7 +63,7 @@ export default function RecentlyViewedView({ navigation }: Props) {
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Aún no hay visitas</Text>
             <Text style={styles.emptyBody}>
-              Cuando entres a una prenda desde Compras, aparece aquí.
+              Cuando entres o guardes una prenda desde Compras, aparece aquí.
             </Text>
             <Pressable
               onPress={() => navigation.navigate("Shop")}

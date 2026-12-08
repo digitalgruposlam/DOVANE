@@ -1,4 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isBudgetTier, type BudgetTier } from "./budgetTier";
+import { isDressPreference, type DressPreference } from "./dressPreference";
 
 const KEY = "dovane.session";
 
@@ -10,8 +12,10 @@ export type UserMetrics = {
   shoeSize: string;
 };
 
-/** Tokens iniciales para IA / VANE (créditos de uso). */
-export const DEFAULT_TOKENS = 100;
+export type { DressPreference, BudgetTier };
+
+/** Tokens de prueba. El saldo real lo guarda el servidor y baja con cada uso. */
+export const DEFAULT_TOKENS = 84;
 
 export type Session = {
   name: string;
@@ -20,6 +24,10 @@ export type Session = {
   birthDate?: string;
   avatarUri?: string;
   metrics?: UserMetrics;
+  /** Preferencia de vestir (no género): mujer | hombre | indistinto. */
+  dressPreference?: DressPreference;
+  /** @deprecated Presupuesto ya no va en perfil; filtros locales en Shop. */
+  budgetTier?: BudgetTier;
   /** Créditos de IA disponibles. */
   tokens?: number;
   onboarded: boolean;
@@ -38,6 +46,10 @@ export async function readSession(): Promise<Session | null> {
       birthDate: parsed.birthDate,
       avatarUri: parsed.avatarUri,
       metrics: parsed.metrics,
+      dressPreference: isDressPreference(parsed.dressPreference)
+        ? parsed.dressPreference
+        : undefined,
+      budgetTier: isBudgetTier(parsed.budgetTier) ? parsed.budgetTier : undefined,
       tokens:
         typeof parsed.tokens === "number" && Number.isFinite(parsed.tokens)
           ? Math.max(0, Math.round(parsed.tokens))

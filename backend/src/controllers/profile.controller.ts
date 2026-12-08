@@ -62,7 +62,20 @@ export async function saveProfile(req: Request, res: Response) {
           ? String(req.body.shoeSize)
           : null
         : undefined,
-    tokens: req.body?.tokens !== undefined ? Number(req.body.tokens) : undefined,
+    dressPreference:
+      req.body?.dressPreference !== undefined
+        ? (() => {
+            const raw = String(req.body.dressPreference ?? "").trim().toLowerCase();
+            return raw === "mujer" || raw === "hombre" || raw === "indistinto" ? raw : null;
+          })()
+        : undefined,
+    budgetTier:
+      req.body?.budgetTier !== undefined
+        ? (() => {
+            const raw = String(req.body.budgetTier ?? "").trim().toLowerCase();
+            return raw === "economico" || raw === "medio" || raw === "alto" ? raw : null;
+          })()
+        : undefined,
     onboarded: req.body?.onboarded !== undefined ? Boolean(req.body.onboarded) : undefined,
   });
 

@@ -13,7 +13,9 @@ import { ProfileAvatar } from "../components/ProfileAvatar";
 import { SavedToast } from "../components/SavedToast";
 import { SideDrawer } from "../components/SideDrawer";
 import { RootStackParamList } from "../navigation/types";
-import { RecommendedOutfit } from "../outfit/types";
+import { readTodayPlannedOutfit, SavedOutfit } from "../outfit/savedOutfits";
+import { GarmentCategory, RecommendedOutfit } from "../outfit/types";
+import { WardrobeItem } from "../outfit/wardrobe";
 import { readVisitedProducts, VisitedProduct } from "../shop/visitedProducts";
 import { colors, radius, type, liveStyles } from "../theme/ios";
 
@@ -21,8 +23,28 @@ const brandMark = require("../../assets/dovane-wordmark.png");
 
 type Props = NativeStackScreenProps<RootStackParamList, "Home">;
 
-/** Cuando el armario tenga prendas y se arme un outfit, aquí llegan las fotos reales (imageUri). */
-const RECOMMENDED_OUTFIT: RecommendedOutfit | null = null;
+function pieceCategory(item: WardrobeItem): GarmentCategory {
+  const text = `${item.subtype} ${item.name}`.toLowerCase();
+  const jacket = /chamarra|chaqueta|jacket|abrigo|sudadera|hoodie/.test(text);
+  if (item.step === "abajo") return "pantalon";
+  if (item.step === "calzado") return "calzado";
+  if (item.step === "extras") return jacket ? "chaqueta" : "accesorios";
+  return jacket ? "chaqueta" : "camiseta";
+}
+
+function toHomeOutfit(entry: SavedOutfit): RecommendedOutfit {
+  return {
+    id: entry.id,
+    title: entry.title,
+    subtitle: "Lo que planeaste para hoy",
+    pieces: entry.items.map((item) => ({
+      id: item.id,
+      category: pieceCategory(item),
+      label: item.name,
+      imageUri: item.imageUri || undefined,
+    })),
+  };
+}
 
 export default function HomeView({ navigation, route }: Props) {
   const { mode } = useTheme();
@@ -32,9 +54,9 @@ export default function HomeView({ navigation, route }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [visited, setVisited] = useState<VisitedProduct[]>([]);
+  const [outfit, setOutfit] = useState<RecommendedOutfit | null>(null);
   const fullName = session?.name?.trim() || route.params?.name?.trim() || "";
   const name = fullName.split(/\s+/)[0] || "Usuario";
-  const outfit = RECOMMENDED_OUTFIT;
   const tokens = session?.tokens ?? DEFAULT_TOKENS;
   const featured = visited[0] ?? null;
 
@@ -50,6 +72,9 @@ export default function HomeView({ navigation, route }: Props) {
       let alive = true;
       readVisitedProducts().then((list) => {
         if (alive) setVisited(list);
+      });
+      readTodayPlannedOutfit().then((planned) => {
+        if (alive) setOutfit(planned ? toHomeOutfit(planned) : null);
       });
       return () => {
         alive = false;
@@ -108,9 +133,9 @@ export default function HomeView({ navigation, route }: Props) {
 
           <Pressable
             style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
-            onPress={() => navigation.navigate("CreateOutfit")}
+            onPress={() => navigation.navigate("CreateOutfit", { quickAt: Date.now() })}
           >
-            <Text style={styles.primaryText}>CREAR UN OUTFIT</Text>
+            <Text style={styles.primaryText}>CREAR OUTFIT RÁPIDO</Text>
           </Pressable>
 
           {outfit ? (
@@ -122,14 +147,6 @@ export default function HomeView({ navigation, route }: Props) {
               </View>
 
               <OutfitCatalog pieces={outfit.pieces} />
-
-              <View style={styles.pieceRow}>
-                {outfit.pieces.map((piece) => (
-                  <View key={piece.id} style={styles.pieceChip}>
-                    <Text style={styles.pieceChipText}>{piece.label}</Text>
-                  </View>
-                ))}
-              </View>
 
               <Pressable
                 style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
@@ -362,23 +379,6 @@ const styles = liveStyles(() => StyleSheet.create({
   },
   cardBody: {
     ...type.callout,
-  },
-  pieceRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  pieceChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderCurve: "continuous",
-    backgroundColor: colors.surfaceRaised,
-  },
-  pieceChipText: {
-    ...type.caption,
-    color: colors.label,
-    fontWeight: "500",
   },
   secondaryBtn: {
     height: 42,

@@ -1,9 +1,12 @@
 import type { ShopProduct } from "../ai/shopSearch.js";
+import { friendlyShoppingError, sanitizeProductTitle } from "./productSanitize.js";
+import { sanitizeStoreName } from "./productRelevance.js";
 
 type SerpShoppingItem = {
   product_id?: string;
   title?: string;
   price?: string;
+  extracted_price?: number;
   source?: string;
   link?: string;
   product_link?: string;
@@ -33,15 +36,21 @@ function mapItems(
 ): ShopProduct[] {
   const out: ShopProduct[] = [];
   for (const [index, item] of items.entries()) {
-    const name = String(item.title ?? "").trim();
+    const name = sanitizeProductTitle(String(item.title ?? ""));
     const imageUri = pickImage(item);
     const productUrl = pickLink(item);
     if (!name || !imageUri || !productUrl) continue;
+    const priceLabel =
+      typeof item.price === "string" && item.price.trim()
+        ? item.price.trim().slice(0, 40)
+        : typeof item.extracted_price === "number"
+          ? `$${item.extracted_price}`
+          : "Ver precio";
     out.push({
-      id: String(item.product_id ?? `serp-${match}-${index}-${Date.now()}`),
-      name: name.slice(0, 90),
-      priceLabel: String(item.price ?? "Ver precio").slice(0, 40),
-      store: String(item.source ?? "Tienda").slice(0, 40),
+      id: String(item.product_id ?? `serp-${match}-${index}`).slice(0, 80),
+      name,
+      priceLabel,
+      store: sanitizeStoreName(String(item.source ?? "Tienda")),
       imageUri,
       productUrl,
       match,
@@ -59,14 +68,15 @@ export async function fetchGoogleShopping(input: {
 }): Promise<ShopProduct[]> {
   const apiKey = process.env.SERPAPI_API_KEY?.trim();
   if (!apiKey) {
-    throw new Error(
-      "Falta SERPAPI_API_KEY. Crea una gratis en https://serpapi.com y pégala en backend/.env",
-    );
+    throw new Error("Falta SERPAPI_API_KEY");
   }
+
+  const q = String(input.query ?? "").trim().slice(0, 120);
+  if (q.length < 2) return [];
 
   const params = new URLSearchParams({
     engine: "google_shopping",
-    q: input.query,
+    q,
     hl: process.env.SHOPPING_HL ?? "es",
     gl: process.env.SHOPPING_GL ?? "mx",
     api_key: apiKey,
@@ -78,8 +88,8 @@ export async function fetchGoogleShopping(input: {
   });
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`SerpAPI ${response.status}: ${body.slice(0, 180)}`);
+    // No filtrar el body crudo al cliente: el controller/servicio lo traduce.
+    throw new Error(`SerpAPI ${response.status}`);
   }
 
   const payload = (await response.json()) as {
@@ -93,3 +103,5 @@ export async function fetchGoogleShopping(input: {
 
   return mapItems(payload.shopping_results ?? [], input.match, input.limit ?? 5);
 }
+
+export { friendlyShoppingError };

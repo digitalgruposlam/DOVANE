@@ -1,6 +1,17 @@
 const baseUrl = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
 
-type ErrorBody = { message?: string };
+type ErrorBody = { message?: string; code?: string; tokens?: number };
+
+export class ApiError extends Error {
+  code?: string;
+  tokens?: number;
+
+  constructor(message: string, code?: string, tokens?: number) {
+    super(message);
+    this.code = code;
+    this.tokens = tokens;
+  }
+}
 
 async function request<T>(path: string, body: unknown): Promise<T> {
   let response: Response;
@@ -16,7 +27,7 @@ async function request<T>(path: string, body: unknown): Promise<T> {
 
   const data = (await response.json().catch(() => ({}))) as T & ErrorBody;
   if (!response.ok) {
-    throw new Error(data.message || "No se pudo completar.");
+    throw new ApiError(data.message || "No se pudo completar.", data.code, data.tokens);
   }
   return data;
 }
@@ -50,6 +61,8 @@ export type ApiProfile = {
   topSize?: string | null;
   pantsSize?: string | null;
   shoeSize?: string | null;
+  dressPreference?: "mujer" | "hombre" | "indistinto" | null;
+  budgetTier?: "economico" | "medio" | "alto" | null;
   tokens?: number;
   onboarded?: boolean;
   provider?: string;
@@ -59,7 +72,11 @@ export function loginWithEmail(input: { email: string; password: string }) {
   return request<ApiProfile>("/auth/email/login", input);
 }
 
-export function loginWithGoogle(input: { idToken: string; birthDate?: string }) {
+export function loginWithGoogle(input: {
+  idToken?: string;
+  code?: string;
+  birthDate?: string;
+}) {
   return request<ApiProfile>("/auth/google", input);
 }
 
@@ -74,6 +91,8 @@ export function saveUserProfile(input: {
   topSize?: string | null;
   pantsSize?: string | null;
   shoeSize?: string | null;
+  dressPreference?: "mujer" | "hombre" | "indistinto" | null;
+  budgetTier?: "economico" | "medio" | "alto" | null;
   tokens?: number;
   onboarded?: boolean;
 }) {
@@ -150,7 +169,7 @@ export function reviewOutfitPhoto(input: { imageBase64: string; mimeType: string
   return request<{ accepted: boolean; message: string }>("/ai/outfit-review", input);
 }
 
-export function analyzeGarmentPhoto(input: { imageBase64: string; mimeType: string }) {
+export function analyzeGarmentPhoto(input: { imageBase64: string; mimeType: string; email?: string }) {
   return request<{
     accepted: boolean;
     lightOk: boolean;
@@ -169,10 +188,12 @@ export function analyzeGarmentPhoto(input: { imageBase64: string; mimeType: stri
     climate?: string;
     layerRole?: string;
     notes?: string;
+    tokens?: number;
   }>("/ai/garment-scan", input);
 }
 
 export function askVaneOutfit(input: {
+  email?: string;
   message: string;
   wardrobe: { id: string; name: string; step: string; subtype: string }[];
   profile?: {
@@ -182,6 +203,7 @@ export function askVaneOutfit(input: {
     topSize?: string;
     pantsSize?: string;
     shoeSize?: string;
+    dressPreference?: "mujer" | "hombre" | "indistinto";
   };
 }) {
   return request<{
@@ -189,11 +211,31 @@ export function askVaneOutfit(input: {
     itemIds: string[];
     score: number;
     reasons: string[];
+    wardrobeGap?: boolean;
+    tokens?: number;
   }>("/ai/vane-outfit", input);
 }
 
+type ShopSearchResponse = {
+  reply: string;
+  products: {
+    id: string;
+    name: string;
+    priceLabel: string;
+    store: string;
+    imageUri: string;
+    productUrl: string;
+    match: "exact" | "similar";
+    slot?: "arriba" | "abajo" | "calzado" | "extra";
+    slotLabel?: string;
+  }[];
+  outfitSlots?: { role: "arriba" | "abajo" | "calzado" | "extra"; label: string }[];
+  tokens?: number;
+};
+
 export function askShopSearch(input: {
-  mode: "recommend" | "search";
+  email?: string;
+  mode: "recommend" | "search" | "outfit";
   query?: string;
   profile?: {
     name?: string;
@@ -202,19 +244,38 @@ export function askShopSearch(input: {
     topSize?: string;
     pantsSize?: string;
     shoeSize?: string;
+    dressPreference?: "mujer" | "hombre" | "indistinto";
+  };
+  filters?: {
+    maxBudgetMxn?: number | null;
+    sort?: "relevance" | "price_asc" | "price_desc";
+    condition?: "any" | "new";
+    useMySizes?: boolean;
   };
   visited?: { name: string; priceLabel?: string }[];
 }) {
-  return request<{
-    reply: string;
-    products: {
-      id: string;
-      name: string;
-      priceLabel: string;
-      store: string;
-      imageUri: string;
-      productUrl: string;
-      match: "exact" | "similar";
-    }[];
-  }>("/ai/shop-search", input);
+  return request<ShopSearchResponse>("/ai/shop-search", input);
+}
+
+export function askShopVisualSearch(input: {
+  email?: string;
+  imageBase64: string;
+  mimeType: string;
+  profile?: {
+    name?: string;
+    heightCm?: number;
+    weightKg?: number;
+    topSize?: string;
+    pantsSize?: string;
+    shoeSize?: string;
+    dressPreference?: "mujer" | "hombre" | "indistinto";
+  };
+  filters?: {
+    maxBudgetMxn?: number | null;
+    sort?: "relevance" | "price_asc" | "price_desc";
+    condition?: "any" | "new";
+    useMySizes?: boolean;
+  };
+}) {
+  return request<ShopSearchResponse>("/ai/shop-visual-search", input);
 }

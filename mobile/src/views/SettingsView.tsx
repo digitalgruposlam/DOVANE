@@ -21,7 +21,6 @@ import { passwordIsValid } from "../auth/passwordRules";
 import { RootStackParamList } from "../navigation/types";
 import { useTheme } from "../theme/ThemeContext";
 import { colors, liveStyles, radius, type } from "../theme/ios";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
@@ -61,14 +60,8 @@ export default function SettingsView({ navigation }: Props) {
   }
 
   async function clearLocalAppData() {
-    const keys = [
-      "dovane.userWardrobe",
-      "dovane.visitedProducts",
-      "dovane.savedOutfits",
-      "dovane.planDays",
-      "dovane.stylePhotos",
-    ];
-    await AsyncStorage.multiRemove(keys);
+    const { clearUserCaches } = await import("../auth/clearUserCaches");
+    await clearUserCaches();
   }
 
   async function onChangePassword() {

@@ -139,8 +139,15 @@ main,
   color: var(--label);
 }
 
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .nav-cta {
-  display: none;
+  display: inline-flex;
   min-height: 40px;
   padding: 0 16px;
   align-items: center;
@@ -151,6 +158,16 @@ main,
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
+}
+
+.nav-enter {
+  background: transparent;
+  color: var(--gold);
+  border: 1px solid var(--gold-line);
+}
+
+.nav-apk {
+  display: none;
 }
 
 .hero {
@@ -321,6 +338,14 @@ main,
   background: transparent;
   color: var(--label);
   border: 1px solid var(--separator);
+}
+
+.download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
 }
 
 .cta.is-soon {
@@ -638,7 +663,7 @@ main,
 
 /* Desktop */
 @media (min-width: 980px) {
-  .nav-cta {
+  .nav-apk {
     display: inline-flex;
   }
 

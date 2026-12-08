@@ -1,4 +1,6 @@
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { getUserProfile } from "./api";
+import { clearUserCaches } from "./clearUserCaches";
 import { clearSession, readSession, Session, writeSession } from "./session";
 
 type AuthContextValue = {
@@ -17,8 +19,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     readSession()
-      .then((next) => {
-        if (alive) setSessionState(next);
+      .then(async (next) => {
+        if (!alive) return;
+        if (!next?.email) {
+          setSessionState(next);
+          return;
+        }
+        try {
+          const profile = await getUserProfile(next.email);
+          const merged = {
+            ...next,
+            tokens:
+              typeof profile.tokens === "number" && Number.isFinite(profile.tokens)
+                ? Math.max(0, Math.round(profile.tokens))
+                : next.tokens,
+          };
+          await writeSession(merged);
+          if (alive) setSessionState(merged);
+        } catch {
+          if (alive) setSessionState(next);
+        }
       })
       .finally(() => {
         if (alive) setReady(true);
@@ -33,10 +53,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       session,
       setSession: async (next) => {
+        const prevEmail = session?.email?.trim().toLowerCase() || "";
+        const nextEmail = next.email?.trim().toLowerCase() || "";
+        if (prevEmail && nextEmail && prevEmail !== nextEmail) {
+          await clearUserCaches();
+        }
+        if (!prevEmail && nextEmail) {
+          await clearUserCaches();
+        }
         await writeSession(next);
         setSessionState(next);
       },
       signOut: async () => {
+        await clearUserCaches();
         await clearSession();
         setSessionState(null);
       },

@@ -1,4 +1,5 @@
 import { ApiProfile } from "./api";
+import { isDressPreference } from "./dressPreference";
 import { DEFAULT_TOKENS, Session } from "./session";
 
 /** Mapea respuesta de API → sesión local. */
@@ -9,6 +10,9 @@ export function sessionFromProfile(profile: ApiProfile, fallback?: Partial<Sessi
     Boolean(profile.topSize) &&
     Boolean(profile.pantsSize) &&
     Boolean(profile.shoeSize);
+  const dressPreference = isDressPreference(profile.dressPreference)
+    ? profile.dressPreference
+    : fallback?.dressPreference;
 
   return {
     name: profile.name || fallback?.name || "Usuario",
@@ -29,9 +33,10 @@ export function sessionFromProfile(profile: ApiProfile, fallback?: Partial<Sessi
           shoeSize: String(profile.shoeSize),
         }
       : fallback?.metrics,
+    dressPreference,
     onboarded:
       typeof profile.onboarded === "boolean"
         ? profile.onboarded
-        : hasMetrics || Boolean(fallback?.onboarded),
+        : (hasMetrics && Boolean(dressPreference)) || Boolean(fallback?.onboarded),
   };
 }

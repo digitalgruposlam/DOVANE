@@ -28,6 +28,7 @@ function webRedirectUri() {
 
 export function useGoogleAuthRequest() {
   useEffect(() => {
+    if (Platform.OS === "web") return;
     try {
       WebBrowser.maybeCompleteAuthSession();
     } catch {
@@ -43,7 +44,7 @@ export function useGoogleAuthRequest() {
     };
   }, []);
 
-  const redirectUri = Platform.OS === "web" ? webRedirectUri() : undefined;
+  // En web usamos GIS (googleWeb.ts). Aquí solo nativo.
   const nativeRedirect =
     Platform.OS === "ios" ? IOS_NATIVE_REDIRECT : ANDROID_NATIVE_REDIRECT;
 
@@ -53,7 +54,8 @@ export function useGoogleAuthRequest() {
       webClientId: webClientId || undefined,
       androidClientId: androidClientId || undefined,
       iosClientId: iosClientId || undefined,
-      redirectUri,
+      // Evita que Expo web pelee por redirect_uri; el botón web no usa este hook.
+      redirectUri: Platform.OS === "web" ? webRedirectUri() : undefined,
       selectAccount: true,
     },
     Platform.OS === "web"

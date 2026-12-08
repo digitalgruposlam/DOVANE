@@ -18,6 +18,8 @@ import * as ImagePicker from "expo-image-picker";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { analyzeGarmentPhoto, uploadImage } from "../auth/api";
+import { useAuth } from "../auth/AuthContext";
+import { useTrialNotice } from "../auth/TrialNotice";
 import { RootStackParamList } from "../navigation/types";
 import { WARDROBE_STEPS, WardrobeStep } from "../outfit/wardrobe";
 import { addGarment, GarmentAttributes } from "../outfit/userWardrobe";
@@ -39,8 +41,10 @@ type Draft = {
   notes?: string;
 };
 
-export default function AddGarmentView({ navigation }: Props) {
+export default function AddGarmentView({ navigation, route }: Props) {
   useTheme();
+  const { session } = useAuth();
+  const { noteSpend, explainTrial, guardTokens } = useTrialNotice();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -142,6 +146,7 @@ export default function AddGarmentView({ navigation }: Props) {
           });
 
     if (result.canceled || !result.assets[0]) return;
+    if (guardTokens(1)) return;
     const asset = result.assets[0];
     setDraft(null);
     setBusy(true);
@@ -155,7 +160,12 @@ export default function AddGarmentView({ navigation }: Props) {
       const mimeType = normalized.mimeType;
       setPreviewUri(normalized.uri);
       const imageBase64 = normalized.base64 ?? (await readUriAsBase64(normalized.uri));
-      const scan = await analyzeGarmentPhoto({ imageBase64, mimeType });
+      const scan = await analyzeGarmentPhoto({
+        imageBase64,
+        mimeType,
+        email: session?.email,
+      });
+      await noteSpend(scan.tokens);
 
       if (!scan.accepted) {
         setError(scan.message || "Esta no. Tiene que ser una prenda.");
@@ -195,6 +205,10 @@ export default function AddGarmentView({ navigation }: Props) {
       });
       setHint(scan.message || "Prenda lista. Revisa y guarda.");
     } catch (cause) {
+      if (explainTrial(cause)) {
+        setError("");
+        return;
+      }
       setError(cause instanceof Error ? cause.message : "No se pudo analizar la prenda.");
     } finally {
       setBusy(false);
@@ -225,6 +239,7 @@ export default function AddGarmentView({ navigation }: Props) {
         imageUri,
         size: draft.size.trim() || undefined,
         attributes: draft.attributes,
+        dirty: Boolean(route.params?.dirty),
       });
       navigation.goBack();
     } catch (cause) {
@@ -261,8 +276,8 @@ export default function AddGarmentView({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.lead}>
-          Sube una foto o escanea con la cámara. DOVANE lee color, material, corte y formalidad con
-          los criterios de moda.
+          Sube una foto o escanea con la cámara. Mejor sobre cama o gancho, con buena luz; en calzado
+          evita fotos con el pie puesto. DOVANE lee color, material, corte y formalidad.
         </Text>
 
         <View style={styles.actions}>
@@ -389,7 +404,13 @@ export default function AddGarmentView({ navigation }: Props) {
               onPress={save}
               style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
             >
-              <Text style={styles.saveText}>{saving ? "Guardando…" : "Guardar en armario"}</Text>
+              <Text style={styles.saveText}>
+                {saving
+                  ? "Guardando…"
+                  : route.params?.dirty
+                    ? "Guardar en ropa sucia"
+                    : "Guardar en armario"}
+              </Text>
             </Pressable>
           </View>
         ) : null}

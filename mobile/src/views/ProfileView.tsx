@@ -1,5 +1,5 @@
 import { useTheme } from "../theme/ThemeContext";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -9,16 +9,24 @@ import {
   View,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { useFocusEffect } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
   confirmEmailChange,
+  getUserProfile,
   saveUserProfile,
   startEmailChange,
   updateProfile,
   uploadImage,
 } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
+import {
+  DRESS_PREFERENCE_OPTIONS,
+  dressPreferenceLabel,
+  type DressPreference,
+} from "../auth/dressPreference";
 import { formatBirthDate, Session, UserMetrics } from "../auth/session";
+import { sessionFromProfile } from "../auth/sessionFromProfile";
 import { EditFieldModal } from "../components/EditFieldModal";
 import { HeightPickerModal } from "../components/HeightPickerModal";
 import { WeightPickerModal } from "../components/WeightPickerModal";
@@ -40,6 +48,7 @@ type EditKey =
   | "topSize"
   | "pantsSize"
   | "shoeSize"
+  | "dressPreference"
   | null;
 
 type EmailStep = "email" | "password" | "code";
@@ -91,6 +100,26 @@ export default function ProfileView({ navigation }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      const email = session?.email?.trim().toLowerCase();
+      if (!email) return;
+      getUserProfile(email)
+        .then(async (profile) => {
+          if (!alive || !session) return;
+          const next = sessionFromProfile(profile, session);
+          await setSession(next);
+        })
+        .catch(() => {
+          // Si falla la red, dejamos la sesión local.
+        });
+      return () => {
+        alive = false;
+      };
+    }, [session?.email]),
+  );
+
   const modalTitle = useMemo(() => {
     switch (editKey) {
       case "name":
@@ -115,6 +144,8 @@ export default function ProfileView({ navigation }: Props) {
         return "Editar talla pantalón";
       case "shoeSize":
         return "Editar talla tenis";
+      case "dressPreference":
+        return "Cómo te gusta vestir";
       default:
         return "";
     }
@@ -135,6 +166,7 @@ export default function ProfileView({ navigation }: Props) {
     else if (key === "topSize") setDraft(metrics?.topSize || "");
     else if (key === "pantsSize") setDraft(metrics?.pantsSize || "");
     else if (key === "shoeSize") setDraft(metrics?.shoeSize || "");
+    else if (key === "dressPreference") setDraft(session?.dressPreference || "");
   }
 
   function closeEdit() {
@@ -153,6 +185,7 @@ export default function ProfileView({ navigation }: Props) {
     topSize?: string | null;
     pantsSize?: string | null;
     shoeSize?: string | null;
+    dressPreference?: DressPreference | null;
     onboarded?: boolean;
   }) {
     if (!session?.email) return;
@@ -268,6 +301,18 @@ export default function ProfileView({ navigation }: Props) {
         return;
       }
 
+      if (editKey === "dressPreference") {
+        const next = draft as DressPreference;
+        if (!DRESS_PREFERENCE_OPTIONS.some((item) => item.value === next)) {
+          setError("Elige una opción.");
+          return;
+        }
+        await patchSession({ dressPreference: next });
+        await syncProfile({ dressPreference: next });
+        setEditKey(null);
+        return;
+      }
+
       if (editKey === "email") {
         if (emailStep === "email") {
           const nextEmail = draft.trim().toLowerCase();
@@ -336,7 +381,22 @@ export default function ProfileView({ navigation }: Props) {
   }
 
   const chipOptions =
-    editKey === "topSize" ? TOP_SIZES : editKey === "pantsSize" ? PANT_SIZES : editKey === "shoeSize" ? SHOE_SIZES : null;
+    editKey === "topSize"
+      ? TOP_SIZES
+      : editKey === "pantsSize"
+        ? PANT_SIZES
+        : editKey === "shoeSize"
+          ? SHOE_SIZES
+          : editKey === "dressPreference"
+            ? DRESS_PREFERENCE_OPTIONS.map((item) => item.value)
+            : null;
+
+  function chipLabel(value: string) {
+    if (editKey === "dressPreference") {
+      return dressPreferenceLabel(value as DressPreference) || value;
+    }
+    return value;
+  }
 
   const saveLabel =
     editKey === "email"
@@ -390,6 +450,16 @@ export default function ProfileView({ navigation }: Props) {
             label="Fecha de nacimiento"
             value={formatBirthDate(session?.birthDate)}
             onEdit={() => openEdit("birthDate")}
+            last
+          />
+        </View>
+
+        <Text style={styles.section}>Estilo</Text>
+        <View style={styles.card}>
+          <Row
+            label="Cómo te gusta vestir"
+            value={dressPreferenceLabel(session?.dressPreference) || "Sin agregar"}
+            onEdit={() => openEdit("dressPreference")}
             last
           />
         </View>
@@ -508,7 +578,9 @@ export default function ProfileView({ navigation }: Props) {
                   onPress={() => setDraft(option)}
                   style={[styles.chip, selected && styles.chipOn]}
                 >
-                  <Text style={[styles.chipText, selected && styles.chipTextOn]}>{option}</Text>
+                  <Text style={[styles.chipText, selected && styles.chipTextOn]}>
+                    {chipLabel(option)}
+                  </Text>
                 </Pressable>
               );
             })}

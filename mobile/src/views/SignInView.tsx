@@ -11,6 +11,7 @@ import {
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { loginWithEmail } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
+import { nextOnboardingRoute } from "../auth/onboarding";
 import { sessionFromProfile } from "../auth/sessionFromProfile";
 import { PillButton, ScreenShell } from "../components/ScreenShell";
 import { RootStackParamList } from "../navigation/types";
@@ -43,7 +44,7 @@ export default function SignInView({ navigation }: Props) {
       index: 0,
       routes: [
         {
-          name: session.onboarded ? "Home" : "BodyMetrics",
+          name: session.onboarded ? "Home" : nextOnboardingRoute(session),
           params: { name: session.name },
         },
       ],

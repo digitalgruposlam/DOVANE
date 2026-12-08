@@ -97,6 +97,35 @@ export function MenuIcon({ size = 22, color = "#FFFFFF" }: IconProps) {
   );
 }
 
+/** Filtros de compras (sliders). */
+export function FiltersIcon({ size = 22, color = "#FFFFFF" }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M4 7h16" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M4 12h16" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M4 17h16" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Circle cx="8" cy="7" r="2.2" fill={color} />
+      <Circle cx="15" cy="12" r="2.2" fill={color} />
+      <Circle cx="10" cy="17" r="2.2" fill={color} />
+    </Svg>
+  );
+}
+
+/** Cámara / buscar por foto. */
+export function CameraIcon({ size = 22, color = "#FFFFFF" }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M4.5 8.5h3.1l1.2-2h6.4l1.2 2H19.5A1.5 1.5 0 0 1 21 10v8.5A1.5 1.5 0 0 1 19.5 20h-15A1.5 1.5 0 0 1 3 18.5V10A1.5 1.5 0 0 1 4.5 8.5Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+      <Circle cx="12" cy="14" r="3.2" stroke={color} strokeWidth={1.7} />
+    </Svg>
+  );
+}
+
 export function PencilIcon({ size = 18, color = "#FFFFFF" }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -142,6 +171,65 @@ export function RecentlyViewedIcon({ size = 22, color = "#FFFFFF" }: IconProps) 
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Circle cx="12" cy="12" r="8.2" stroke={color} strokeWidth={1.7} />
       <Path d="M12 8.2v4.1l2.8 1.7" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** Borrar prenda. */
+export function TrashIcon({ size = 18, color = "#FFFFFF" }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M5 7.5h14" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      <Path d="M9.2 7.4V5.8A1.3 1.3 0 0 1 10.5 4.5h3A1.3 1.3 0 0 1 14.8 5.8v1.6" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      <Path d="M7.2 7.5 8 18.2A1.5 1.5 0 0 0 9.5 19.5h5A1.5 1.5 0 0 0 16 18.2l.8-10.7" stroke={color} strokeWidth={1.7} strokeLinejoin="round" />
+      <Path d="M10.2 11v5" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      <Path d="M13.8 11v5" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** Ropa sucia. */
+export function LaundryIcon({
+  size = 18,
+  color = "#FFFFFF",
+  filled = false,
+}: IconProps & { filled?: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M6 8.5h12l-.8 10.2A1.6 1.6 0 0 1 15.6 20H8.4a1.6 1.6 0 0 1-1.6-1.3L6 8.5Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+        fill={filled ? color : "none"}
+      />
+      <Path d="M5 8.5h14" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      <Path d="M9 8.4V6.6A1.6 1.6 0 0 1 10.6 5h2.8A1.6 1.6 0 0 1 15 6.6v1.8" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      <Path
+        d="M9.2 13.2c.7.7 1.5.7 2.2 0s1.5-.7 2.2 0 1.4.7 2.1 0"
+        stroke={filled ? "#000000" : color}
+        strokeWidth={1.5}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+/** Guardar producto en vistos recientemente. */
+export function SaveProductIcon({
+  size = 18,
+  color = "#FFFFFF",
+  filled = false,
+}: IconProps & { filled?: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M7 4.5h10A1.5 1.5 0 0 1 18.5 6v14.2L12 16.4l-6.5 3.8V6A1.5 1.5 0 0 1 7 4.5Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+        fill={filled ? color : "none"}
+      />
     </Svg>
   );
 }

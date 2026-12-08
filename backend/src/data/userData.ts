@@ -35,8 +35,13 @@ export async function ensureUserDataTables(pool: Pool) {
     "ALTER TABLE users ADD COLUMN top_size VARCHAR(10) NULL",
     "ALTER TABLE users ADD COLUMN pants_size VARCHAR(10) NULL",
     "ALTER TABLE users ADD COLUMN shoe_size VARCHAR(10) NULL",
-    "ALTER TABLE users ADD COLUMN tokens INT NOT NULL DEFAULT 100",
+    "ALTER TABLE users ADD COLUMN tokens INT NOT NULL DEFAULT 84",
+    "ALTER TABLE users ADD COLUMN shop_text_uses INT NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN shop_photo_uses INT NOT NULL DEFAULT 0",
+    "ALTER TABLE users MODIFY tokens INT NOT NULL DEFAULT 84",
     "ALTER TABLE users ADD COLUMN onboarded TINYINT(1) NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN dress_preference VARCHAR(20) NULL",
+    "ALTER TABLE users ADD COLUMN budget_tier VARCHAR(20) NULL",
   ];
   for (const sql of alters) {
     try {
@@ -44,6 +49,11 @@ export async function ensureUserDataTables(pool: Pool) {
     } catch {
       // columna ya existe
     }
+  }
+  try {
+    await pool.query("UPDATE users SET tokens = 84 WHERE tokens > 84");
+  } catch {
+    // la columna aún no está
   }
 }
 

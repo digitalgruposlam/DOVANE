@@ -1,3 +1,5 @@
+export type OutfitSlotRole = "arriba" | "abajo" | "calzado" | "extra";
+
 export type ShopProduct = {
   id: string;
   name: string;
@@ -6,4 +8,6 @@ export type ShopProduct = {
   imageUri: string;
   productUrl: string;
   match: "exact" | "similar";
+  slot?: OutfitSlotRole;
+  slotLabel?: string;
 };

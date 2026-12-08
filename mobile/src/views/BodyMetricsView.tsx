@@ -60,6 +60,7 @@ export default function BodyMetricsView({ navigation, route }: Props) {
       birthDate: session?.birthDate,
       avatarUri: session?.avatarUri,
       tokens: session?.tokens,
+      dressPreference: session?.dressPreference,
       metrics: {
         heightCm,
         weightKg,
@@ -67,7 +68,7 @@ export default function BodyMetricsView({ navigation, route }: Props) {
         pantsSize: pants,
         shoeSize: shoes,
       },
-      onboarded: true,
+      onboarded: false,
     };
     await setSession(nextSession);
     if (session?.email) {
@@ -84,7 +85,7 @@ export default function BodyMetricsView({ navigation, route }: Props) {
           pantsSize: pants,
           shoeSize: shoes,
           tokens: session.tokens,
-          onboarded: true,
+          onboarded: false,
         });
       } catch {
         // Local ya quedó; sync se reintenta en próximos guardados.
@@ -92,7 +93,7 @@ export default function BodyMetricsView({ navigation, route }: Props) {
     }
     navigation.reset({
       index: 0,
-      routes: [{ name: "Home", params: { name } }],
+      routes: [{ name: "DressPreference", params: { name } }],
     });
   }
 

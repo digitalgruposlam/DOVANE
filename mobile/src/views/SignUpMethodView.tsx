@@ -50,12 +50,18 @@ export default function SignUpMethodView({ navigation }: Props) {
                 setBusy(true);
                 try {
                   const session = sessionFromProfile(profile);
-                  await setSession({ ...session, onboarded: false });
+                  const next = { ...session, onboarded: false as const };
+                  await setSession(next);
+                  const routeName = next.metrics
+                    ? next.dressPreference
+                      ? "StylePhotos"
+                      : "DressPreference"
+                    : "BodyMetrics";
                   navigation.reset({
                     index: 0,
                     routes: [
                       {
-                        name: session.metrics ? "BodyMetrics" : "StylePhotos",
+                        name: routeName,
                         params: { name: session.name },
                       },
                     ],

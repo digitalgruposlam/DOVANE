@@ -13,6 +13,7 @@ import * as ImagePicker from "expo-image-picker";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useFocusEffect } from "@react-navigation/native";
 import { reviewOutfitPhoto, uploadImage } from "../auth/api";
+import { useAuth } from "../auth/AuthContext";
 import { normalizeCapturedImage } from "../utils/normalizeImage";
 import { PillButton, ScreenShell } from "../components/ScreenShell";
 import { RootStackParamList } from "../navigation/types";
@@ -37,7 +38,9 @@ type StylePhoto = {
 
 export default function StylePhotosView({ navigation, route }: Props) {
   useTheme();
-  const { name, mode = "onboarding" } = route.params;
+  const { session } = useAuth();
+  const mode = route.params?.mode ?? "onboarding";
+  const name = route.params?.name?.trim() || session?.name?.trim() || "";
   const fromSettings = mode === "settings";
   const [photos, setPhotos] = useState<StylePhoto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,11 +48,19 @@ export default function StylePhotosView({ navigation, route }: Props) {
   const accepted = photos.filter((photo) => photo.status === "accepted").length;
   const reviewing = photos.some((photo) => photo.status === "reviewing");
   const canAdd = photos.filter((p) => p.status !== "rejected").length < MAX_STYLE_PHOTOS;
+  const accountEmail = session?.email?.trim().toLowerCase() || "";
 
   useFocusEffect(
     useCallback(() => {
       let alive = true;
+      setPhotos([]);
       setLoading(true);
+      if (!accountEmail) {
+        setLoading(false);
+        return () => {
+          alive = false;
+        };
+      }
       readStylePhotos()
         .then((saved) => {
           if (!alive) return;
@@ -62,13 +73,16 @@ export default function StylePhotosView({ navigation, route }: Props) {
             })),
           );
         })
+        .catch(() => {
+          if (alive) setPhotos([]);
+        })
         .finally(() => {
           if (alive) setLoading(false);
         });
       return () => {
         alive = false;
       };
-    }, []),
+    }, [accountEmail]),
   );
 
   function goNext() {
@@ -197,8 +211,8 @@ export default function StylePhotosView({ navigation, route }: Props) {
       title={fromSettings ? "Enseñar mi estilo" : "Tu estilo"}
       subtitle={
         fromSettings
-          ? "Aquí están tus outfits guardados. Puedes quitar o agregar más."
-          : `Sube outfits que te gusten (hasta ${MAX_STYLE_PHOTOS}). Si una foto no sirve, te lo decimos.`
+          ? "Aquí están tus outfits guardados. Puedes quitar o agregar más. Mejor luz natural y cuerpo completo."
+          : `Sube outfits que te gusten (hasta ${MAX_STYLE_PHOTOS}). Mejor sobre cama/gancho o cuerpo completo con buena luz; si una foto no sirve, te lo decimos.`
       }
       onBack={() => {
         if (fromSettings || navigation.canGoBack()) {

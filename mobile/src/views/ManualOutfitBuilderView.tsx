@@ -13,11 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GarmentPhoto } from "../components/GarmentPhoto";
 import { PillButton } from "../components/ScreenShell";
 import { RootStackParamList } from "../navigation/types";
-import {
-  DEMO_WARDROBE,
-  WARDROBE_STEPS,
-  WardrobeItem,
-} from "../outfit/wardrobe";
+import { WARDROBE_STEPS, WardrobeItem } from "../outfit/wardrobe";
 import { readAvailableWardrobe } from "../outfit/userWardrobe";
 import { colors, type, liveStyles } from "../theme/ios";
 
@@ -36,14 +32,14 @@ export default function ManualOutfitBuilderView({ navigation }: Props) {
   const [stepIndex, setStepIndex] = useState(0);
   const [subtype, setSubtype] = useState("Todos");
   const [picks, setPicks] = useState<StepPicks>({ extras: [] });
-  const [wardrobe, setWardrobe] = useState<WardrobeItem[]>(DEMO_WARDROBE);
+  const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       let alive = true;
       readAvailableWardrobe().then((list) => {
         if (!alive) return;
-        setWardrobe(list.length ? list : DEMO_WARDROBE);
+        setWardrobe(list);
       });
       return () => {
         alive = false;

@@ -3,10 +3,13 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthContext";
+import { nextOnboardingRoute } from "../auth/onboarding";
 import AddGarmentView from "../views/AddGarmentView";
 import BodyMetricsView from "../views/BodyMetricsView";
 import ClosetView from "../views/ClosetView";
+import DirtyLaundryView from "../views/DirtyLaundryView";
 import CreateOutfitView from "../views/CreateOutfitView";
+import DressPreferenceView from "../views/DressPreferenceView";
 import HomeView from "../views/HomeView";
 import ManualOutfitBuilderView from "../views/ManualOutfitBuilderView";
 import MyOutfitsView from "../views/MyOutfitsView";
@@ -59,7 +62,7 @@ export default function RootNavigator() {
   const initialRouteName = session?.onboarded
     ? "Home"
     : session
-      ? "BodyMetrics"
+      ? nextOnboardingRoute(session)
       : "Welcome";
 
   return (
@@ -84,11 +87,24 @@ export default function RootNavigator() {
           />
           <Stack.Screen name="SignUpForm" component={SignUpFormView} />
           <Stack.Screen name="VerifyCode" component={VerifyCodeView} />
-          <Stack.Screen name="StylePhotos" component={StylePhotosView} />
+          <Stack.Screen
+            name="StylePhotos"
+            component={StylePhotosView}
+            initialParams={
+              session && !session.onboarded
+                ? { name: session.name, mode: "onboarding" as const }
+                : undefined
+            }
+          />
           <Stack.Screen name="ProfilePhoto" component={ProfilePhotoView} />
           <Stack.Screen
             name="BodyMetrics"
             component={BodyMetricsView}
+            initialParams={session && !session.onboarded ? { name: session.name } : undefined}
+          />
+          <Stack.Screen
+            name="DressPreference"
+            component={DressPreferenceView}
             initialParams={session && !session.onboarded ? { name: session.name } : undefined}
           />
           <Stack.Screen
@@ -100,6 +116,11 @@ export default function RootNavigator() {
             name="Closet"
             component={ClosetView}
             options={{ animation: "fade_from_bottom", animationDuration: 380 }}
+          />
+          <Stack.Screen
+            name="DirtyLaundry"
+            component={DirtyLaundryView}
+            options={{ animation: "slide_from_right" }}
           />
           <Stack.Screen
             name="AddGarment"

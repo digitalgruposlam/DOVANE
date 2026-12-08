@@ -93,9 +93,23 @@ jobs:
         with:
           tag_name: apk-latest
           name: DOVANE Android APK
-          body: Instalador Android de DOVANE. Descarga directa del archivo DOVANE.apk.
+          body: Instalador Android de DOVANE 1.1.1. Descarga directa del archivo DOVANE.apk.
           files: mobile/dist/DOVANE.apk
           make_latest: true
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish APK to the web download
+        working-directory: .
+        run: |
+          cd backend
+          npm ci
+          node scripts/upload-local-apk-to-r2.mjs ../mobile/dist/DOVANE.apk
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}

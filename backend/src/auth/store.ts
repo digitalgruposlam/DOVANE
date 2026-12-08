@@ -24,10 +24,17 @@ export type Account = {
   topSize?: string | null;
   pantsSize?: string | null;
   shoeSize?: string | null;
+  dressPreference?: "mujer" | "hombre" | "indistinto" | null;
+  budgetTier?: "economico" | "medio" | "alto" | null;
   tokens?: number;
+  shopTextUses?: number;
+  shopPhotoUses?: number;
   onboarded?: boolean;
   provider?: string;
 };
+
+export type DressPreference = "mujer" | "hombre" | "indistinto";
+export type BudgetTier = "economico" | "medio" | "alto";
 
 export type FullProfile = {
   name: string;
@@ -40,10 +47,24 @@ export type FullProfile = {
   topSize?: string | null;
   pantsSize?: string | null;
   shoeSize?: string | null;
+  dressPreference?: DressPreference | null;
+  budgetTier?: BudgetTier | null;
   tokens: number;
   onboarded: boolean;
   provider: string;
 };
+
+function normalizeDressPreference(value: unknown): DressPreference | null {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (raw === "mujer" || raw === "hombre" || raw === "indistinto") return raw;
+  return null;
+}
+
+function normalizeBudgetTier(value: unknown): BudgetTier | null {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (raw === "economico" || raw === "medio" || raw === "alto") return raw;
+  return null;
+}
 
 const pending = new Map<string, PendingSignUp>();
 const accounts = new Map<string, Account & { passwordHash: string }>();
@@ -224,8 +245,8 @@ export async function verifyAndCreate(email: string, code: string): Promise<Acco
     if (row.code_hash !== codeHash) return "invalid";
 
     await pool.query(
-      `INSERT INTO users (name, email, password_hash, birth_date, provider)
-       VALUES (?, ?, ?, ?, 'email')
+      `INSERT INTO users (name, email, password_hash, birth_date, provider, tokens)
+       VALUES (?, ?, ?, ?, 'email', 84)
        ON DUPLICATE KEY UPDATE name = VALUES(name), password_hash = VALUES(password_hash), birth_date = VALUES(birth_date)`,
       [row.name, email, row.password_hash, row.birth_date],
     );
@@ -260,7 +281,9 @@ function mapUserRow(email: string, row: mysql.RowDataPacket): FullProfile {
     topSize: row.top_size ? String(row.top_size) : null,
     pantsSize: row.pants_size ? String(row.pants_size) : null,
     shoeSize: row.shoe_size ? String(row.shoe_size) : null,
-    tokens: Number(row.tokens ?? 100),
+    dressPreference: normalizeDressPreference(row.dress_preference),
+    budgetTier: normalizeBudgetTier(row.budget_tier),
+    tokens: Number(row.tokens ?? 84),
     onboarded: Boolean(row.onboarded),
     provider: String(row.provider ?? "email"),
   };
@@ -273,7 +296,7 @@ export async function loginWithEmail(
   if (pool) {
     const [rows] = await pool.query<mysql.RowDataPacket[]>(
       `SELECT name, birth_date, password_hash, phone, avatar_uri, height_cm, weight_kg,
-              top_size, pants_size, shoe_size, tokens, onboarded, provider
+              top_size, pants_size, shoe_size, dress_preference, budget_tier, tokens, onboarded, provider
        FROM users WHERE email = ? LIMIT 1`,
       [email],
     );
@@ -299,7 +322,9 @@ export async function loginWithEmail(
     topSize: current.topSize ?? null,
     pantsSize: current.pantsSize ?? null,
     shoeSize: current.shoeSize ?? null,
-    tokens: current.tokens ?? 100,
+    dressPreference: current.dressPreference ?? null,
+    budgetTier: current.budgetTier ?? null,
+    tokens: current.tokens ?? 84,
     onboarded: Boolean(current.onboarded),
     provider: current.provider ?? "email",
   };
@@ -309,7 +334,7 @@ export async function getFullProfile(email: string): Promise<FullProfile | "miss
   if (pool) {
     const [rows] = await pool.query<mysql.RowDataPacket[]>(
       `SELECT name, birth_date, phone, avatar_uri, height_cm, weight_kg,
-              top_size, pants_size, shoe_size, tokens, onboarded, provider
+              top_size, pants_size, shoe_size, dress_preference, budget_tier, tokens, onboarded, provider
        FROM users WHERE email = ? LIMIT 1`,
       [email],
     );
@@ -330,7 +355,9 @@ export async function getFullProfile(email: string): Promise<FullProfile | "miss
     topSize: current.topSize ?? null,
     pantsSize: current.pantsSize ?? null,
     shoeSize: current.shoeSize ?? null,
-    tokens: current.tokens ?? 100,
+    dressPreference: current.dressPreference ?? null,
+    budgetTier: current.budgetTier ?? null,
+    tokens: current.tokens ?? 84,
     onboarded: Boolean(current.onboarded),
     provider: current.provider ?? "email",
   };
@@ -348,6 +375,8 @@ export async function saveFullProfile(
     topSize: string | null;
     pantsSize: string | null;
     shoeSize: string | null;
+    dressPreference: DressPreference | null;
+    budgetTier: BudgetTier | null;
     tokens: number;
     onboarded: boolean;
   }>,
@@ -365,6 +394,9 @@ export async function saveFullProfile(
       topSize: patch.topSize !== undefined ? patch.topSize : current.topSize,
       pantsSize: patch.pantsSize !== undefined ? patch.pantsSize : current.pantsSize,
       shoeSize: patch.shoeSize !== undefined ? patch.shoeSize : current.shoeSize,
+      dressPreference:
+        patch.dressPreference !== undefined ? patch.dressPreference : current.dressPreference,
+      budgetTier: patch.budgetTier !== undefined ? patch.budgetTier : current.budgetTier,
       tokens: patch.tokens !== undefined ? patch.tokens : current.tokens,
       onboarded: patch.onboarded !== undefined ? patch.onboarded : current.onboarded,
     };
@@ -372,7 +404,7 @@ export async function saveFullProfile(
       `UPDATE users SET
         name = ?, birth_date = ?, phone = ?, avatar_uri = ?,
         height_cm = ?, weight_kg = ?, top_size = ?, pants_size = ?, shoe_size = ?,
-        tokens = ?, onboarded = ?
+        dress_preference = ?, budget_tier = ?, tokens = ?, onboarded = ?
        WHERE email = ?`,
       [
         next.name,
@@ -384,6 +416,8 @@ export async function saveFullProfile(
         next.topSize,
         next.pantsSize,
         next.shoeSize,
+        next.dressPreference,
+        next.budgetTier,
         next.tokens,
         next.onboarded ? 1 : 0,
         email,
@@ -403,6 +437,8 @@ export async function saveFullProfile(
   if (patch.topSize !== undefined) current.topSize = patch.topSize;
   if (patch.pantsSize !== undefined) current.pantsSize = patch.pantsSize;
   if (patch.shoeSize !== undefined) current.shoeSize = patch.shoeSize;
+  if (patch.dressPreference !== undefined) current.dressPreference = patch.dressPreference;
+  if (patch.budgetTier !== undefined) current.budgetTier = patch.budgetTier;
   if (patch.tokens !== undefined) current.tokens = patch.tokens;
   if (patch.onboarded !== undefined) current.onboarded = patch.onboarded;
   return getFullProfile(email) as Promise<FullProfile>;
@@ -430,7 +466,7 @@ export async function upsertGoogleUser(input: {
     const randomPass = await bcrypt.hash(`google:${email}:${Date.now()}`, 12);
     await pool.query(
       `INSERT INTO users (name, email, password_hash, birth_date, provider, avatar_uri, tokens, onboarded)
-       VALUES (?, ?, ?, ?, 'google', ?, 100, 0)`,
+       VALUES (?, ?, ?, ?, 'google', ?, 84, 0)`,
       [input.name, email, randomPass, birthDate, input.avatarUri ?? null],
     );
     return (await getFullProfile(email)) as FullProfile;
@@ -448,7 +484,7 @@ export async function upsertGoogleUser(input: {
     passwordHash,
     avatarUri: input.avatarUri,
     provider: "google",
-    tokens: 100,
+    tokens: 84,
     onboarded: false,
   });
   return (await getFullProfile(email)) as FullProfile;
@@ -634,4 +670,141 @@ export async function confirmAccountDelete(
   accounts.delete(email);
   pendingAccountDeletes.delete(email);
   return "ok";
+}
+
+export const TRIAL_TOKEN_GRANT = 84;
+
+export type TrialAction = "scan" | "vane" | "shop_text" | "shop_photo";
+
+const TRIAL_COST: Record<TrialAction, number> = {
+  scan: 1,
+  vane: 2,
+  shop_text: 4,
+  shop_photo: 8,
+};
+
+const TRIAL_SHOP_CAP: Partial<Record<TrialAction, number>> = {
+  shop_text: 5,
+  shop_photo: 1,
+};
+
+export type TrialSpendResult =
+  | { ok: true; tokens: number }
+  | {
+      ok: false;
+      code: "missing" | "trial_empty" | "trial_shop_text" | "trial_shop_photo";
+      tokens: number;
+    };
+
+function trialBlockCode(action: TrialAction, tokens: number, textUses: number, photoUses: number) {
+  if (action === "shop_text" && textUses >= 5) return "trial_shop_text" as const;
+  if (action === "shop_photo" && photoUses >= 1) return "trial_shop_photo" as const;
+  if (tokens < TRIAL_COST[action]) return "trial_empty" as const;
+  return "trial_empty" as const;
+}
+
+export async function spendTrialAction(email: string, action: TrialAction): Promise<TrialSpendResult> {
+  const cost = TRIAL_COST[action];
+  const normalized = email.trim().toLowerCase();
+
+  if (pool) {
+    const textInc = action === "shop_text" ? 1 : 0;
+    const photoInc = action === "shop_photo" ? 1 : 0;
+    const [result] = await pool.query<mysql.ResultSetHeader>(
+      `UPDATE users
+       SET tokens = tokens - ?,
+           shop_text_uses = shop_text_uses + ?,
+           shop_photo_uses = shop_photo_uses + ?
+       WHERE email = ?
+         AND tokens >= ?
+         AND shop_text_uses + ? <= 5
+         AND shop_photo_uses + ? <= 1`,
+      [cost, textInc, photoInc, normalized, cost, textInc, photoInc],
+    );
+    if (result.affectedRows > 0) {
+      const [rows] = await pool.query<mysql.RowDataPacket[]>(
+        "SELECT tokens FROM users WHERE email = ? LIMIT 1",
+        [normalized],
+      );
+      return { ok: true, tokens: Number(rows[0]?.tokens ?? 0) };
+    }
+    const [rows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT tokens, shop_text_uses, shop_photo_uses FROM users WHERE email = ? LIMIT 1",
+      [normalized],
+    );
+    const row = rows[0];
+    if (!row) return { ok: false, code: "missing", tokens: 0 };
+    return {
+      ok: false,
+      code: trialBlockCode(
+        action,
+        Number(row.tokens ?? 0),
+        Number(row.shop_text_uses ?? 0),
+        Number(row.shop_photo_uses ?? 0),
+      ),
+      tokens: Number(row.tokens ?? 0),
+    };
+  }
+
+  const current = accounts.get(normalized);
+  if (!current) return { ok: false, code: "missing", tokens: 0 };
+  const tokens = current.tokens ?? TRIAL_TOKEN_GRANT;
+  const textUses = current.shopTextUses ?? 0;
+  const photoUses = current.shopPhotoUses ?? 0;
+  const cap = TRIAL_SHOP_CAP[action];
+  const used = action === "shop_text" ? textUses : action === "shop_photo" ? photoUses : 0;
+  if ((cap !== undefined && used >= cap) || tokens < cost) {
+    return {
+      ok: false,
+      code: trialBlockCode(action, tokens, textUses, photoUses),
+      tokens,
+    };
+  }
+  current.tokens = tokens - cost;
+  if (action === "shop_text") current.shopTextUses = textUses + 1;
+  if (action === "shop_photo") current.shopPhotoUses = photoUses + 1;
+  return { ok: true, tokens: current.tokens };
+}
+
+export async function refundTrialAction(email: string, action: TrialAction): Promise<number> {
+  const cost = TRIAL_COST[action];
+  const normalized = email.trim().toLowerCase();
+  const textInc = action === "shop_text" ? 1 : 0;
+  const photoInc = action === "shop_photo" ? 1 : 0;
+
+  if (pool) {
+    await pool.query(
+      `UPDATE users
+       SET tokens = LEAST(tokens + ?, ?),
+           shop_text_uses = GREATEST(shop_text_uses - ?, 0),
+           shop_photo_uses = GREATEST(shop_photo_uses - ?, 0)
+       WHERE email = ?`,
+      [cost, TRIAL_TOKEN_GRANT, textInc, photoInc, normalized],
+    );
+    const [rows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT tokens FROM users WHERE email = ? LIMIT 1",
+      [normalized],
+    );
+    return Number(rows[0]?.tokens ?? 0);
+  }
+
+  const current = accounts.get(normalized);
+  if (!current) return 0;
+  current.tokens = Math.min((current.tokens ?? 0) + cost, TRIAL_TOKEN_GRANT);
+  if (action === "shop_text") current.shopTextUses = Math.max((current.shopTextUses ?? 0) - 1, 0);
+  if (action === "shop_photo") current.shopPhotoUses = Math.max((current.shopPhotoUses ?? 0) - 1, 0);
+  return current.tokens;
+}
+
+export function trialBlockMessage(code: string, tokens: number) {
+  if (code === "trial_shop_text") {
+    return "Ya usaste las 5 búsquedas de la prueba. Contacta al desarrollador.";
+  }
+  if (code === "trial_shop_photo") {
+    return "Ya usaste la búsqueda con foto de la prueba. Contacta al desarrollador.";
+  }
+  if (tokens > 0) {
+    return `No te alcanzan los tokens de prueba para esto. Te quedan ${tokens}. Contacta al desarrollador.`;
+  }
+  return "Se acabaron los tokens de prueba. Contacta al desarrollador.";
 }

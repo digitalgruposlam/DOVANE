@@ -1,7 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { pullUserData, pushUserData } from "../auth/sync";
-
-const KEY = "dovane.visitedProducts";
 
 export type VisitedProduct = {
   id: string;
@@ -15,18 +12,7 @@ export type VisitedProduct = {
 
 export async function readVisitedProducts(): Promise<VisitedProduct[]> {
   const remote = await pullUserData<VisitedProduct[]>("visitedProducts");
-  if (Array.isArray(remote) && remote.length) {
-    await AsyncStorage.setItem(KEY, JSON.stringify(remote));
-    return remote;
-  }
-  const raw = await AsyncStorage.getItem(KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as VisitedProduct[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return Array.isArray(remote) ? remote : [];
 }
 
 /** Registra una visita (compras / recomendaciones). Más reciente primero. */
@@ -40,6 +26,8 @@ export async function trackProductVisit(
   };
   const filtered = list.filter((entry) => entry.id !== product.id);
   const saved = [next, ...filtered].slice(0, 80);
-  await AsyncStorage.setItem(KEY, JSON.stringify(saved));
-  void pushUserData("visitedProducts", saved);
+  const ok = await pushUserData("visitedProducts", saved);
+  if (!ok) {
+    throw new Error("No se pudo guardar la visita en la nube.");
+  }
 }

@@ -58,16 +58,18 @@ export default function ProfilePhotoView({ navigation, route }: Props) {
         birthDate: session?.birthDate,
         avatarUri,
         metrics: session?.metrics,
+        dressPreference: session?.dressPreference,
         tokens: session?.tokens,
-        onboarded: false,
+        onboarded: true,
       });
-      if (session?.email && avatarUri) {
+      if (session?.email) {
         try {
           await saveUserProfile({
             email: session.email,
             name,
-            avatarUri,
-            onboarded: false,
+            avatarUri: avatarUri ?? session.avatarUri ?? null,
+            dressPreference: session.dressPreference,
+            onboarded: true,
           });
         } catch {
           // sync diferido
@@ -75,7 +77,7 @@ export default function ProfilePhotoView({ navigation, route }: Props) {
       }
       navigation.reset({
         index: 0,
-        routes: [{ name: "BodyMetrics", params: { name } }],
+        routes: [{ name: "Home", params: { name } }],
       });
     } finally {
       setBusy(false);
@@ -87,9 +89,9 @@ export default function ProfilePhotoView({ navigation, route }: Props) {
       title="Foto de perfil"
       subtitle="Opcional. Así te reconocemos en DOVANE."
       onBack={() =>
-        navigation.navigate("StylePhotos", {
-          name,
-          mode: "onboarding",
+        navigation.reset({
+          index: 0,
+          routes: [{ name: "StylePhotos", params: { name, mode: "onboarding" } }],
         })
       }
       footer={

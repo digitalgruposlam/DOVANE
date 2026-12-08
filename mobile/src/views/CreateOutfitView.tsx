@@ -22,6 +22,7 @@ import { ProfileAvatar } from "../components/ProfileAvatar";
 import { SavedToast } from "../components/SavedToast";
 import { SideDrawer } from "../components/SideDrawer";
 import { VaneChat } from "../components/VaneChat";
+import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 import { RootStackParamList } from "../navigation/types";
 import { PlanDayOption } from "../outfit/planDays";
 import { planSavedOutfit, saveOutfit as persistOutfit } from "../outfit/savedOutfits";
@@ -58,10 +59,21 @@ export default function CreateOutfitView({ navigation, route }: Props) {
   const { mode: themeMode } = useTheme();
   const gold = vaneGold(themeMode);
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { session, signOut } = useAuth();
   const [tab, setTab] = useState<AppTab>("outfits");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [mode, setMode] = useState<CreateMode>("manual");
+  const openedQuick = route.params?.quickAt ?? null;
+  const consumedQuick = useRef<number | null>(null);
+  const [mode, setMode] = useState<CreateMode>(openedQuick ? "vane" : "manual");
+  const [autoToken, setAutoToken] = useState<number | null>(openedQuick);
+  const [quickCopy, setQuickCopy] = useState(Boolean(openedQuick));
+
+  function claimQuick(stamp: number) {
+    if (consumedQuick.current === stamp) return false;
+    consumedQuick.current = stamp;
+    return true;
+  }
   const [builtItems, setBuiltItems] = useState<WardrobeItem[]>(route.params?.builtItems ?? []);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
@@ -120,6 +132,14 @@ export default function CreateOutfitView({ navigation, route }: Props) {
       setMode("manual");
     }
   }, [route.params?.builtItems]);
+
+  useEffect(() => {
+    const stamp = route.params?.quickAt;
+    if (!stamp || consumedQuick.current === stamp) return;
+    setMode("vane");
+    setQuickCopy(true);
+    setAutoToken(stamp);
+  }, [route.params?.quickAt]);
 
   const fullName = session?.name?.trim() || "";
   const shortName = fullName.split(/\s+/)[0] || "Usuario";
@@ -341,10 +361,12 @@ export default function CreateOutfitView({ navigation, route }: Props) {
                   </Pressable>
                 </View>
                 <Animated.Text style={[styles.title, { color: accentColor }]}>
-                  Tu stylist personal
+                  {quickCopy ? "Outfit rápido" : "Tu stylist personal"}
                 </Animated.Text>
                 <Animated.Text style={[styles.subtitle, { color: secondaryAccent }]}>
-                  Cuéntale a VANE el contexto y arma el look con tu armario.
+                  {quickCopy
+                    ? "VANE arma el mejor look con lo que tienes en el armario."
+                    : "Cuéntale a VANE el contexto y arma el look con tu armario."}
                 </Animated.Text>
 
                 <View
@@ -387,6 +409,8 @@ export default function CreateOutfitView({ navigation, route }: Props) {
               >
                 <VaneChat
                   key="vane-chat"
+                  autoToken={autoToken}
+                  claimQuick={claimQuick}
                   onSaved={(items) => {
                     void persistAndPlan(items, "vane");
                   }}
@@ -536,7 +560,9 @@ export default function CreateOutfitView({ navigation, route }: Props) {
           )}
         </Animated.View>
 
-        <FloatingTabBar active={tab} onChange={onSelectTab} accent={tabAccent} />
+        {keyboardHeight > 0 ? null : (
+          <FloatingTabBar active={tab} onChange={onSelectTab} accent={tabAccent} />
+        )}
       </View>
 
       <PlanOutfitModal

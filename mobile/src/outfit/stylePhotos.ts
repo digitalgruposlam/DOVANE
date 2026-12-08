@@ -1,37 +1,30 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { pullUserData, pushUserData } from "../auth/sync";
 
-const KEY = "dovane.stylePhotos";
 export const MAX_STYLE_PHOTOS = 12;
 
 export type SavedStylePhoto = {
   id: string;
-  /** data: URI or file URI that survives reloads when possible. */
+  /** URL remota (R2) o data URI temporal mientras sube. */
   uri: string;
   createdAt: string;
 };
 
+/** Solo BD por usuario. Sin fallback a AsyncStorage (evita mezclar cuentas). */
 export async function readStylePhotos(): Promise<SavedStylePhoto[]> {
   const remote = await pullUserData<SavedStylePhoto[]>("stylePhotos");
-  if (Array.isArray(remote) && remote.length) {
-    const sliced = remote.slice(0, MAX_STYLE_PHOTOS);
-    await AsyncStorage.setItem(KEY, JSON.stringify(sliced));
-    return sliced;
-  }
-  const raw = await AsyncStorage.getItem(KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as SavedStylePhoto[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  if (!Array.isArray(remote)) return [];
+  return remote
+    .filter((item) => item && typeof item.id === "string" && typeof item.uri === "string")
+    .slice(0, MAX_STYLE_PHOTOS);
 }
 
 export async function writeStylePhotos(photos: SavedStylePhoto[]) {
   const next = photos.slice(0, MAX_STYLE_PHOTOS);
-  await AsyncStorage.setItem(KEY, JSON.stringify(next));
-  void pushUserData("stylePhotos", next);
+  const ok = await pushUserData("stylePhotos", next);
+  if (!ok) {
+    throw new Error("No se pudieron guardar tus fotos de estilo en la nube.");
+  }
+  return next;
 }
 
 export async function upsertStylePhoto(photo: SavedStylePhoto) {
@@ -49,5 +42,5 @@ export async function removeStylePhoto(id: string) {
 }
 
 export async function clearStylePhotos() {
-  await AsyncStorage.removeItem(KEY);
+  await pushUserData("stylePhotos", []);
 }

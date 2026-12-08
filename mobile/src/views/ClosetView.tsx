@@ -1,7 +1,6 @@
 import { useTheme } from "../theme/ThemeContext";
 import { useCallback, useMemo, useState } from "react";
 import {
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -18,7 +17,7 @@ import { useAuth } from "../auth/AuthContext";
 import { DEFAULT_TOKENS } from "../auth/session";
 import { AppTab, FloatingTabBar } from "../components/FloatingTabBar";
 import { GarmentPhoto } from "../components/GarmentPhoto";
-import { MenuIcon } from "../components/TabIcons";
+import { MenuIcon, TrashIcon } from "../components/TabIcons";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { SideDrawer } from "../components/SideDrawer";
 import { RootStackParamList } from "../navigation/types";
@@ -26,12 +25,13 @@ import { WardrobeStep } from "../outfit/wardrobe";
 import {
   awayDaysLeft,
   deleteGarment,
+  ensureStarterWardrobe,
   isGarmentAvailable,
-  readUserWardrobe,
+  keepStarterGarment,
+  markGarmentDirty,
   setGarmentAwayDays,
   stepLabel,
   StoredGarment,
-  updateGarment,
 } from "../outfit/userWardrobe";
 import { colors, radius, type, liveStyles } from "../theme/ios";
 
@@ -58,6 +58,8 @@ export default function ClosetView({ navigation }: Props) {
   const [items, setItems] = useState<StoredGarment[]>([]);
   const [filter, setFilter] = useState<FilterKey>("all");
   const [selected, setSelected] = useState<StoredGarment | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<StoredGarment | null>(null);
+  const [pendingKeep, setPendingKeep] = useState<StoredGarment | null>(null);
   const [awayDays, setAwayDays] = useState("3");
 
   const fullName = session?.name?.trim() || "";
@@ -66,7 +68,7 @@ export default function ClosetView({ navigation }: Props) {
 
   const reload = useCallback(() => {
     let alive = true;
-    readUserWardrobe().then((list) => {
+    ensureStarterWardrobe().then((list) => {
       if (alive) setItems(list);
     });
     return () => {
@@ -77,9 +79,12 @@ export default function ClosetView({ navigation }: Props) {
   useFocusEffect(reload);
 
   const visible = useMemo(() => {
-    if (filter === "all") return items;
-    return items.filter((item) => item.step === filter);
+    const pool = filter === "all" ? items : items.filter((item) => item.step === filter);
+    return pool.filter((item) => !item.dirty);
   }, [filter, items]);
+
+  const dirtyCount = useMemo(() => items.filter((item) => item.dirty).length, [items]);
+  const hasTrials = useMemo(() => items.some((item) => item.starter), [items]);
 
   function onSelectTab(next: AppTab) {
     setTab(next);
@@ -111,12 +116,13 @@ export default function ClosetView({ navigation }: Props) {
     setAwayDays(days > 0 ? String(days) : "3");
   }
 
-  async function toggleDirty() {
-    if (!selected) return;
-    const next = await updateGarment(selected.id, { dirty: !selected.dirty });
+  async function toggleDirty(item?: StoredGarment) {
+    const target = item ?? selected;
+    if (!target) return;
+    const next = await markGarmentDirty(target.id, !target.dirty);
     if (!next) return;
-    setSelected(next);
-    setItems((current) => current.map((item) => (item.id === next.id ? next : item)));
+    setSelected((current) => (current?.id === next.id ? next : current));
+    setItems((current) => current.map((entry) => (entry.id === next.id ? next : entry)));
   }
 
   async function applyAway() {
@@ -136,31 +142,92 @@ export default function ClosetView({ navigation }: Props) {
     setItems((current) => current.map((item) => (item.id === next.id ? next : item)));
   }
 
-  async function removeSelected() {
-    if (!selected) return;
-    const id = selected.id;
+  async function removeItem(id: string) {
     await deleteGarment(id);
-    setSelected(null);
+    setSelected((current) => (current?.id === id ? null : current));
     setItems((current) => current.filter((item) => item.id !== id));
   }
 
-  function confirmDelete() {
-    if (!selected) return;
-    const message = `¿Eliminar “${selected.name}” del armario?`;
-    if (typeof window !== "undefined" && typeof window.confirm === "function") {
-      if (window.confirm(message)) void removeSelected();
-      return;
-    }
-    Alert.alert("Borrar prenda", message, [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Borrar",
-        style: "destructive",
-        onPress: () => {
-          void removeSelected();
-        },
-      },
-    ]);
+  function confirmDelete(item?: StoredGarment) {
+    const target = item ?? selected;
+    if (!target) return;
+    setPendingDelete(target);
+  }
+
+  async function confirmPendingDelete() {
+    if (!pendingDelete) return;
+    const id = pendingDelete.id;
+    setPendingDelete(null);
+    await removeItem(id);
+  }
+
+  async function confirmKeep() {
+    if (!pendingKeep) return;
+    const id = pendingKeep.id;
+    setPendingKeep(null);
+    const next = await keepStarterGarment(id);
+    if (!next) return;
+    setItems((current) => current.map((item) => (item.id === next.id ? next : item)));
+    setSelected((current) => (current?.id === next.id ? next : current));
+  }
+
+  function renderCard(item: StoredGarment) {
+    const available = isGarmentAvailable(item);
+    const away = awayDaysLeft(item);
+    return (
+      <View key={item.id} style={styles.card}>
+        <View style={styles.photoWrap}>
+          <Pressable onPress={() => openItem(item)} style={({ pressed }) => pressed && styles.pressed}>
+            <GarmentPhoto uri={item.imageUri} style={styles.photo} />
+          </Pressable>
+          {!available && !item.dirty ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{away > 0 ? `Afuera ${away}d` : "Afuera"}</Text>
+            </View>
+          ) : item.starter && !item.dirty ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>Prueba</Text>
+            </View>
+          ) : null}
+          <View style={styles.cornerStack}>
+            <Pressable
+              accessibilityLabel="Borrar prenda"
+              onPress={() => confirmDelete(item)}
+              style={({ pressed }) => [styles.deleteCorner, pressed && styles.pressed]}
+            >
+              <TrashIcon size={15} color="#FFFFFF" />
+            </Pressable>
+          </View>
+        </View>
+        <Pressable onPress={() => openItem(item)} style={({ pressed }) => pressed && styles.pressed}>
+          <View style={styles.cardMeta}>
+            <Text style={styles.cardName} numberOfLines={1}>
+              {item.name}
+            </Text>
+            <Text style={styles.cardSub} numberOfLines={1}>
+              {stepLabel(item.step)} · {item.subtype}
+            </Text>
+          </View>
+        </Pressable>
+        {item.starter ? (
+          <Pressable
+            accessibilityLabel="Conservar prenda"
+            onPress={() => setPendingKeep(item)}
+            style={({ pressed }) => [styles.dirtyBtn, pressed && styles.pressed]}
+          >
+            <Text style={styles.dirtyBtnText}>Conservar</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityLabel={item.dirty ? "Sacar de ropa sucia" : "Marcar sucia"}
+            onPress={() => void toggleDirty(item)}
+            style={({ pressed }) => [styles.dirtyBtn, item.dirty && styles.dirtyBtnOn, pressed && styles.pressed]}
+          >
+            <Text style={[styles.dirtyBtnText, item.dirty && styles.dirtyBtnTextOn]}>Sucia</Text>
+          </Pressable>
+        )}
+      </View>
+    );
   }
 
   return (
@@ -186,13 +253,31 @@ export default function ClosetView({ navigation }: Props) {
           showsVerticalScrollIndicator={false}
         >
           <Text style={styles.title}>Armario</Text>
-          <Text style={styles.subtitle}>Actualiza tu armario. Filtra, marca sucia o afuera, o borra.</Text>
+          {hasTrials ? (
+            <View style={styles.disclaimer}>
+              <Text style={styles.disclaimerTitle}>Prendas de prueba</Text>
+              <Text style={styles.disclaimerBody}>
+                Estas prendas son temporales. Conserva solo las que sí tienes: al guardarlas pasan a ser tuyas, como si las hubieras escaneado. Las que no conserves se eliminan solas en una semana. Agrega tus prendas reales con Nueva prenda.
+              </Text>
+            </View>
+          ) : (
+            <Text style={styles.subtitle}>Tu armario. La ropa sucia no entra en recomendaciones.</Text>
+          )}
 
           <Pressable
             onPress={() => navigation.navigate("AddGarment")}
             style={({ pressed }) => [styles.newBtn, pressed && styles.pressed]}
           >
             <Text style={styles.newBtnText}>NUEVA PRENDA</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => navigation.navigate("DirtyLaundry")}
+            style={({ pressed }) => [styles.laundryBtn, pressed && styles.pressed]}
+          >
+            <Text style={styles.laundryBtnText}>
+              {dirtyCount > 0 ? `Ropa sucia · ${dirtyCount}` : "Ropa sucia"}
+            </Text>
           </Pressable>
 
           <ScrollView
@@ -218,40 +303,11 @@ export default function ClosetView({ navigation }: Props) {
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>Sin prendas aquí</Text>
               <Text style={styles.emptyBody}>
-                Agrega tu primera prenda con foto. La IA sacará color, material y corte.
+                Agrega una prenda con foto. La ropa sucia está en su propia pantalla.
               </Text>
             </View>
           ) : (
-            <View style={styles.grid}>
-              {visible.map((item) => {
-                const available = isGarmentAvailable(item);
-                const days = awayDaysLeft(item);
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => openItem(item)}
-                    style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-                  >
-                    <GarmentPhoto uri={item.imageUri} style={styles.photo} />
-                    {!available ? (
-                      <View style={styles.badge}>
-                        <Text style={styles.badgeText}>
-                          {item.dirty ? "Sucia" : days > 0 ? `Afuera ${days}d` : "Afuera"}
-                        </Text>
-                      </View>
-                    ) : null}
-                    <View style={styles.cardMeta}>
-                      <Text style={styles.cardName} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      <Text style={styles.cardSub} numberOfLines={1}>
-                        {stepLabel(item.step)} · {item.subtype}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <View style={styles.grid}>{visible.map((item) => renderCard(item))}</View>
           )}
         </ScrollView>
 
@@ -298,14 +354,23 @@ export default function ClosetView({ navigation }: Props) {
                   .join(" · ")}
               </Text>
 
-              <Pressable
-                onPress={toggleDirty}
-                style={({ pressed }) => [styles.sheetBtn, pressed && styles.pressed]}
-              >
-                <Text style={styles.sheetBtnText}>
-                  {selected.dirty ? "Marcar limpia" : "Marcar sucia"}
-                </Text>
-              </Pressable>
+              {selected.starter ? (
+                <Pressable
+                  onPress={() => setPendingKeep(selected)}
+                  style={({ pressed }) => [styles.sheetBtn, pressed && styles.pressed]}
+                >
+                  <Text style={styles.sheetBtnText}>Conservar</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => void toggleDirty()}
+                  style={({ pressed }) => [styles.sheetBtn, pressed && styles.pressed]}
+                >
+                  <Text style={styles.sheetBtnText}>
+                    {selected.dirty ? "Sacar de ropa sucia" : "Marcar sucia"}
+                  </Text>
+                </Pressable>
+              )}
 
               <View style={styles.awayRow}>
                 <TextInput
@@ -333,7 +398,7 @@ export default function ClosetView({ navigation }: Props) {
               </View>
 
               <Pressable
-                onPress={confirmDelete}
+                onPress={() => confirmDelete()}
                 style={({ pressed }) => [styles.deleteBtn, pressed && styles.pressed]}
               >
                 <Text style={styles.deleteText}>Borrar prenda</Text>
@@ -344,6 +409,68 @@ export default function ClosetView({ navigation }: Props) {
               </Pressable>
             </View>
           ) : null}
+        </View>
+      </Modal>
+
+      <Modal
+        visible={Boolean(pendingDelete)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingDelete(null)}
+      >
+        <View style={styles.confirmRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setPendingDelete(null)} />
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Borrar prenda</Text>
+            <Text style={styles.confirmBody}>
+              ¿Eliminar “{pendingDelete?.name}” del armario? Esta acción no se puede deshacer.
+            </Text>
+            <View style={styles.confirmActions}>
+              <Pressable
+                onPress={() => setPendingDelete(null)}
+                style={({ pressed }) => [styles.confirmCancel, pressed && styles.pressed]}
+              >
+                <Text style={styles.confirmCancelText}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void confirmPendingDelete()}
+                style={({ pressed }) => [styles.confirmDelete, pressed && styles.pressed]}
+              >
+                <Text style={styles.confirmDeleteText}>Borrar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={Boolean(pendingKeep)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingKeep(null)}
+      >
+        <View style={styles.confirmRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setPendingKeep(null)} />
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Conservar prenda</Text>
+            <Text style={styles.confirmBody}>
+              ¿Guardar “{pendingKeep?.name}”? Al conservarla confirmas que tienes una prenda igual a esta. Pasará a ser una prenda normal, como si la hubieras escaneado.
+            </Text>
+            <View style={styles.confirmActions}>
+              <Pressable
+                onPress={() => setPendingKeep(null)}
+                style={({ pressed }) => [styles.confirmCancel, pressed && styles.pressed]}
+              >
+                <Text style={styles.confirmCancelText}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void confirmKeep()}
+                style={({ pressed }) => [styles.confirmKeep, pressed && styles.pressed]}
+              >
+                <Text style={styles.confirmKeepText}>Conservar</Text>
+              </Pressable>
+            </View>
+          </View>
         </View>
       </Modal>
     </View>
@@ -393,6 +520,21 @@ const styles = liveStyles(() => StyleSheet.create({
     ...type.callout,
     marginTop: -6,
   },
+  disclaimer: {
+    gap: 6,
+    padding: 14,
+    borderRadius: radius.group,
+    borderWidth: 1,
+    borderColor: colors.separator,
+    backgroundColor: colors.surface,
+  },
+  disclaimerTitle: {
+    ...type.headline,
+  },
+  disclaimerBody: {
+    ...type.callout,
+    color: colors.label,
+  },
   newBtn: {
     height: 58,
     borderRadius: radius.control,
@@ -405,6 +547,20 @@ const styles = liveStyles(() => StyleSheet.create({
     ...type.headline,
     color: colors.bg,
     letterSpacing: 1.2,
+  },
+  laundryBtn: {
+    height: 58,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.separator,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  laundryBtnText: {
+    ...type.headline,
+    letterSpacing: 0.4,
   },
   filters: {
     gap: 8,
@@ -460,10 +616,28 @@ const styles = liveStyles(() => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.separator,
   },
+  photoWrap: {
+    position: "relative",
+  },
   photo: {
     width: "100%",
     aspectRatio: 0.85,
     backgroundColor: colors.surfaceRaised,
+  },
+  cornerStack: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    alignItems: "flex-end",
+    gap: 6,
+  },
+  deleteCorner: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   badge: {
     position: "absolute",
@@ -489,6 +663,99 @@ const styles = liveStyles(() => StyleSheet.create({
   },
   cardSub: {
     ...type.caption,
+  },
+  dirtyBtn: {
+    marginHorizontal: 10,
+    marginBottom: 10,
+    height: 36,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    backgroundColor: colors.label,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dirtyBtnOn: {
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.separator,
+  },
+  dirtyBtnText: {
+    ...type.headline,
+    fontSize: 13,
+    color: colors.bg,
+  },
+  dirtyBtnTextOn: {
+    color: colors.label,
+  },
+  confirmRoot: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 28,
+  },
+  confirmCard: {
+    width: "100%",
+    maxWidth: 340,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.separator,
+    padding: 18,
+    gap: 12,
+  },
+  confirmTitle: {
+    ...type.title2,
+    fontSize: 20,
+  },
+  confirmBody: {
+    ...type.callout,
+    color: colors.label,
+  },
+  confirmActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  confirmCancel: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.separator,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceRaised,
+  },
+  confirmCancelText: {
+    ...type.headline,
+  },
+  confirmDelete: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.danger,
+  },
+  confirmKeep: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.label,
+  },
+  confirmKeepText: {
+    ...type.headline,
+    color: colors.bg,
+  },
+  confirmDeleteText: {
+    ...type.headline,
+    color: "#FFFFFF",
   },
   pressed: {
     opacity: 0.85,

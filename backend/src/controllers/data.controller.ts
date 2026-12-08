@@ -1,6 +1,18 @@
 import type { Request, Response } from "express";
 import { getPool } from "../models/user.model.js";
 import { getAllUserData, getUserData, isKind, setUserData } from "../models/userData.model.js";
+import { listStarterGarments } from "../data/starterGarments.js";
+
+/** Catálogo de prueba compartido. Las fotos viven en R2. */
+export async function starters(_req: Request, res: Response) {
+  const pool = getPool();
+  if (!pool) {
+    res.status(503).json({ message: "MySQL no está disponible." });
+    return;
+  }
+  const items = await listStarterGarments(pool);
+  res.json({ ok: true, items });
+}
 
 export async function pull(req: Request, res: Response) {
   const email = String(req.body?.email ?? "").trim().toLowerCase();
