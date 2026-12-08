@@ -101,8 +101,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish APK to the web download
-        working-directory: .
+        working-directory: ${{ github.workspace }}
         run: |
+          if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$R2_BUCKET" ]; then
+            echo "R2 secrets are not configured on this repository. The APK stays on the GitHub release."
+            exit 0
+          fi
           cd backend
           npm ci
           node scripts/upload-local-apk-to-r2.mjs ../mobile/dist/DOVANE.apk
