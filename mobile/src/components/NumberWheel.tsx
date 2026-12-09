@@ -1,10 +1,9 @@
 import { useTheme } from "../theme/ThemeContext";
 import { memo, useEffect, useRef } from "react";
 import {
-  FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  Platform,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -49,92 +48,114 @@ export function NumberWheel({
   width = 110,
 }: NumberWheelProps) {
   useTheme();
-  const listRef = useRef<FlatList<number>>(null);
-  const lastEmitted = useRef(value);
-  const dragging = useRef(false);
-  const index = nearestIndex(values, value);
+  const scroller = useRef<ScrollView>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const startIndex = nearestIndex(values, value);
+  const lastEmitted = useRef(values[startIndex] ?? value);
+  const ignore = useRef(false);
+  const placed = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function commitOffset(y: number) {
-    const nextIndex = indexFromOffset(y, values.length);
-    const next = values[nextIndex];
-    listRef.current?.scrollToOffset({ offset: nextIndex * ITEM_H, animated: true });
+  function emit(next: number) {
     if (Math.abs(next - lastEmitted.current) < 0.001) return;
     lastEmitted.current = next;
-    onChange(next);
+    onChangeRef.current(next);
+  }
+
+  function settle(y: number) {
+    const nextIndex = indexFromOffset(y, values.length);
+    const target = nextIndex * ITEM_H;
+    const next = values[nextIndex];
+    if (Math.abs(y - target) > 1) {
+      ignore.current = true;
+      scroller.current?.scrollTo({ y: target, animated: false });
+      setTimeout(() => {
+        ignore.current = false;
+      }, 40);
+    }
+    if (next != null) emit(next);
   }
 
   useEffect(() => {
     const nextIndex = nearestIndex(values, value);
-    lastEmitted.current = values[nextIndex];
-    requestAnimationFrame(() => {
-      listRef.current?.scrollToOffset({ offset: nextIndex * ITEM_H, animated: false });
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [values]);
-
-  useEffect(() => {
-    if (dragging.current) return;
-    if (Math.abs(lastEmitted.current - value) < 0.001) return;
-    const nextIndex = nearestIndex(values, value);
-    lastEmitted.current = values[nextIndex];
-    requestAnimationFrame(() => {
-      listRef.current?.scrollToOffset({ offset: nextIndex * ITEM_H, animated: true });
-    });
+    const aligned = values[nextIndex];
+    if (aligned == null || Math.abs(aligned - lastEmitted.current) < 0.001) return;
+    lastEmitted.current = aligned;
+    ignore.current = true;
+    scroller.current?.scrollTo({ y: nextIndex * ITEM_H, animated: false });
+    const unlock = setTimeout(() => {
+      ignore.current = false;
+    }, 60);
+    return () => clearTimeout(unlock);
   }, [value, values]);
 
-  function handleEnd(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    dragging.current = false;
-    commitOffset(e.nativeEvent.contentOffset.y);
+  useEffect(() => {
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+
+  function schedule(y: number) {
+    if (ignore.current) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => settle(y), 90);
+  }
+
+  function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    schedule(e.nativeEvent.contentOffset.y);
   }
 
   return (
     <View style={[styles.wheel, { width }]}>
       <View pointerEvents="none" style={styles.selection} />
-      <FlatList
-        ref={listRef}
-        data={values}
-        keyExtractor={(item) => String(item)}
+      <ScrollView
+        ref={scroller}
+        style={styles.scroller}
         showsVerticalScrollIndicator={false}
         snapToInterval={ITEM_H}
         snapToAlignment="start"
         disableIntervalMomentum
-        decelerationRate={Platform.OS === "ios" ? "fast" : 0.98}
+        decelerationRate="fast"
         bounces={false}
         overScrollMode="never"
         nestedScrollEnabled
-        removeClippedSubviews
-        windowSize={7}
-        maxToRenderPerBatch={8}
-        initialNumToRender={VISIBLE + 2}
-        updateCellsBatchingPeriod={50}
-        getItemLayout={(_, i) => ({ length: ITEM_H, offset: ITEM_H * i, index: i })}
-        contentContainerStyle={{ paddingVertical: PAD }}
-        initialScrollIndex={index}
-        onScrollToIndexFailed={({ index: failed }) => {
-          requestAnimationFrame(() => {
-            listRef.current?.scrollToOffset({ offset: failed * ITEM_H, animated: false });
-          });
+        scrollEventThrottle={32}
+        contentOffset={{ x: 0, y: startIndex * ITEM_H }}
+        contentContainerStyle={styles.content}
+        onLayout={() => {
+          if (placed.current) return;
+          placed.current = true;
+          const nextIndex = nearestIndex(values, lastEmitted.current);
+          ignore.current = true;
+          scroller.current?.scrollTo({ y: nextIndex * ITEM_H, animated: false });
+          setTimeout(() => {
+            ignore.current = false;
+          }, 80);
         }}
         onScrollBeginDrag={() => {
-          dragging.current = true;
+          ignore.current = false;
+          if (timer.current) clearTimeout(timer.current);
         }}
-        onMomentumScrollEnd={handleEnd}
-        onScrollEndDrag={(e) => {
-          // Si no hay momentum, igual fijamos valor.
-          if (e.nativeEvent.velocity && Math.abs(e.nativeEvent.velocity.y) > 0.05) {
-            dragging.current = true;
-            return;
-          }
-          handleEnd(e);
+        onScroll={onScroll}
+        onScrollEndDrag={(e) => schedule(e.nativeEvent.contentOffset.y)}
+        onMomentumScrollEnd={(e) => {
+          if (timer.current) clearTimeout(timer.current);
+          if (ignore.current) return;
+          settle(e.nativeEvent.contentOffset.y);
         }}
-        renderItem={({ item }) => <WheelItem label={format(item)} />}
-      />
+      >
+        <View style={styles.pad} />
+        {values.map((item) => (
+          <WheelItem key={item} label={format(item)} />
+        ))}
+        <View style={styles.pad} />
+      </ScrollView>
     </View>
   );
 }
 
 const WheelItem = memo(function WheelItem({ label }: { label: string }) {
-  useTheme();
   return (
     <View style={styles.item}>
       <Text style={styles.itemText}>{label}</Text>
@@ -147,6 +168,15 @@ const styles = liveStyles(() =>
     wheel: {
       height: ITEM_H * VISIBLE,
       overflow: "hidden",
+    },
+    scroller: {
+      height: ITEM_H * VISIBLE,
+    },
+    content: {
+      alignItems: "center",
+    },
+    pad: {
+      height: PAD,
     },
     selection: {
       position: "absolute",
@@ -163,6 +193,7 @@ const styles = liveStyles(() =>
     },
     item: {
       height: ITEM_H,
+      width: "100%",
       alignItems: "center",
       justifyContent: "center",
     },
