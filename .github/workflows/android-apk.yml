@@ -93,7 +93,7 @@ jobs:
         with:
           tag_name: apk-latest
           name: DOVANE Android APK
-          body: Instalador Android de DOVANE 1.1.1. Descarga directa del archivo DOVANE.apk.
+          body: Instalador Android de DOVANE 1.2.1. Descarga directa del archivo DOVANE.apk.
           files: mobile/dist/DOVANE.apk
           make_latest: true
           fail_on_unmatched_files: true

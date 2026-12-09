@@ -16,28 +16,39 @@ type Props = {
   uri: string;
   caption?: string;
   analyzing?: boolean;
+  width?: number;
+  height?: number;
 };
+
+function ratioFromSize(width?: number, height?: number) {
+  if (!width || !height || width <= 0 || height <= 0) return 3 / 4;
+  return Math.min(Math.max(width / height, 0.55), 1.35);
+}
 
 /** Misma animación de escaneo; la foto se muestra completa (sin recorte). */
 export function ScanAnalyzingCard({
   uri,
   caption = "Analizando prenda…",
   analyzing = true,
+  width,
+  height,
 }: Props) {
   useTheme();
   const [scanHeight, setScanHeight] = useState(0);
-  const [aspectRatio, setAspectRatio] = useState(3 / 4);
+  const [aspectRatio, setAspectRatio] = useState(() => ratioFromSize(width, height));
   const scanAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (width && height) {
+      setAspectRatio(ratioFromSize(width, height));
+      return;
+    }
     let alive = true;
     Image.getSize(
       uri,
-      (width, height) => {
-        if (!alive || width <= 0 || height <= 0) return;
-        // Limita extremos para que no se dispare en panorámicas.
-        const ratio = Math.min(Math.max(width / height, 0.55), 1.35);
-        setAspectRatio(ratio);
+      (w, h) => {
+        if (!alive) return;
+        setAspectRatio(ratioFromSize(w, h));
       },
       () => {
         if (alive) setAspectRatio(3 / 4);
@@ -46,7 +57,7 @@ export function ScanAnalyzingCard({
     return () => {
       alive = false;
     };
-  }, [uri]);
+  }, [uri, width, height]);
 
   useEffect(() => {
     if (!analyzing || scanHeight <= 0) {
@@ -127,14 +138,14 @@ const styles = liveStyles(() =>
       overflow: "hidden",
     },
     scanPhoto: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
     },
     scanDim: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: "rgba(0,0,0,0.22)",
     },
     scanCorners: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
     },
     corner: {
       position: "absolute",

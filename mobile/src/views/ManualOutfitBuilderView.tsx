@@ -10,6 +10,7 @@ import {
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ClosetSkeleton } from "../components/ClosetSkeleton";
 import { GarmentPhoto } from "../components/GarmentPhoto";
 import { PillButton } from "../components/ScreenShell";
 import { RootStackParamList } from "../navigation/types";
@@ -33,14 +34,23 @@ export default function ManualOutfitBuilderView({ navigation }: Props) {
   const [subtype, setSubtype] = useState("Todos");
   const [picks, setPicks] = useState<StepPicks>({ extras: [] });
   const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
+  const [booting, setBooting] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      readAvailableWardrobe().then((list) => {
-        if (!alive) return;
-        setWardrobe(list);
-      });
+      readAvailableWardrobe()
+        .then((list) => {
+          if (!alive) return;
+          setWardrobe(list);
+        })
+        .catch(() => {
+          if (!alive) return;
+          setWardrobe([]);
+        })
+        .finally(() => {
+          if (alive) setBooting(false);
+        });
       return () => {
         alive = false;
       };
@@ -169,31 +179,37 @@ export default function ManualOutfitBuilderView({ navigation }: Props) {
           })}
         </ScrollView>
 
-        <View style={styles.grid}>
-          {items.map((item) => {
-            const active = isSelected(item);
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => selectItem(item)}
-                style={[styles.card, active && styles.cardOn]}
-              >
-                <GarmentPhoto uri={item.imageUri} style={styles.photo} />
-                <View style={styles.cardMeta}>
-                  <Text style={styles.cardSubtype}>{item.subtype}</Text>
-                  <Text style={styles.cardName} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                </View>
-                {active ? <View style={styles.check}><Text style={styles.checkText}>✓</Text></View> : null}
-              </Pressable>
-            );
-          })}
-        </View>
+        {booting ? (
+          <ClosetSkeleton />
+        ) : (
+          <>
+            <View style={styles.grid}>
+              {items.map((item) => {
+                const active = isSelected(item);
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => selectItem(item)}
+                    style={[styles.card, active && styles.cardOn]}
+                  >
+                    <GarmentPhoto uri={item.imageUri} style={styles.photo} />
+                    <View style={styles.cardMeta}>
+                      <Text style={styles.cardSubtype}>{item.subtype}</Text>
+                      <Text style={styles.cardName} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                    </View>
+                    {active ? <View style={styles.check}><Text style={styles.checkText}>✓</Text></View> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
 
-        {items.length === 0 ? (
-          <Text style={styles.empty}>No hay prendas de este tipo en tu armario.</Text>
-        ) : null}
+            {items.length === 0 ? (
+              <Text style={styles.empty}>No hay prendas de este tipo en tu armario.</Text>
+            ) : null}
+          </>
+        )}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>

@@ -54,6 +54,16 @@ export async function planSavedOutfit(input: {
   await writeSavedOutfits(next);
 }
 
+export async function clearOutfitPlan(id: string): Promise<void> {
+  const list = await readSavedOutfits();
+  const next = list.map((entry) =>
+    entry.id === id
+      ? { ...entry, plannedDate: undefined, plannedLabel: undefined }
+      : entry,
+  );
+  await writeSavedOutfits(next);
+}
+
 function todayKey(from = new Date()) {
   const y = from.getFullYear();
   const m = String(from.getMonth() + 1).padStart(2, "0");

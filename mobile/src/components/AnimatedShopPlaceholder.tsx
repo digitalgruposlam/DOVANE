@@ -64,7 +64,7 @@ export function AnimatedShopPlaceholder({
 const styles = liveStyles(() =>
   StyleSheet.create({
     wrap: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       justifyContent: "flex-start",
       paddingHorizontal: 12,
       paddingVertical: 10,

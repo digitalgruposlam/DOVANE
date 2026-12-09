@@ -82,9 +82,9 @@ export function ShopFiltersPanel({
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 18) }]}>
           <View style={styles.handle} />
-          <Text style={styles.title}>Filtros de compra</Text>
+          <Text style={styles.title}>Filtros</Text>
           <Text style={styles.subtitle}>
-            Aplican a Buscar y a Recomendaciones de VANE · solo en este dispositivo
+            Buscar y VANE
             {activeCount > 0 ? ` · ${activeCount} activo${activeCount === 1 ? "" : "s"}` : ""}
           </Text>
 
@@ -200,7 +200,7 @@ const styles = liveStyles(() =>
       justifyContent: "flex-end",
     },
     backdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: colors.overlay,
     },
     sheet: {

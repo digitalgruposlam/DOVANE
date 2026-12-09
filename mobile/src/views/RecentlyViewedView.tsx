@@ -11,6 +11,7 @@ import {
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ListSkeleton } from "../components/ClosetSkeleton";
 import { RootStackParamList } from "../navigation/types";
 import { readVisitedProducts, VisitedProduct } from "../shop/visitedProducts";
 import { colors, radius, type, liveStyles } from "../theme/ios";
@@ -21,13 +22,21 @@ export default function RecentlyViewedView({ navigation }: Props) {
   useTheme();
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<VisitedProduct[]>([]);
+  const [booting, setBooting] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      readVisitedProducts().then((list) => {
-        if (alive) setItems(list);
-      });
+      readVisitedProducts()
+        .then((list) => {
+          if (alive) setItems(list);
+        })
+        .catch(() => {
+          if (alive) setItems([]);
+        })
+        .finally(() => {
+          if (alive) setBooting(false);
+        });
       return () => {
         alive = false;
       };
@@ -59,12 +68,12 @@ export default function RecentlyViewedView({ navigation }: Props) {
         contentContainerStyle={[styles.scroll, { paddingBottom: Math.max(insets.bottom, 24) }]}
         showsVerticalScrollIndicator={false}
       >
-        {items.length === 0 ? (
+        {booting ? (
+          <ListSkeleton />
+        ) : items.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Aún no hay visitas</Text>
-            <Text style={styles.emptyBody}>
-              Cuando entres o guardes una prenda desde Compras, aparece aquí.
-            </Text>
+            <Text style={styles.emptyBody}>Las prendas que veas en Compras aparecen aquí.</Text>
             <Pressable
               onPress={() => navigation.navigate("Shop")}
               style={({ pressed }) => [styles.exploreBtn, pressed && styles.pressed]}

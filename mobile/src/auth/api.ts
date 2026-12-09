@@ -169,11 +169,34 @@ export function reviewOutfitPhoto(input: { imageBase64: string; mimeType: string
   return request<{ accepted: boolean; message: string }>("/ai/outfit-review", input);
 }
 
-export function analyzeGarmentPhoto(input: { imageBase64: string; mimeType: string; email?: string }) {
+export type GarmentScanHints = {
+  name?: string;
+  step?: "arriba" | "abajo" | "calzado" | "extras";
+  subtype?: string;
+  size?: string;
+  colorPrimary?: string;
+};
+
+export function analyzeGarmentPhoto(input: {
+  imageBase64?: string;
+  imageUrl?: string;
+  mimeType?: string;
+  email?: string;
+  hints?: GarmentScanHints;
+}) {
   return request<{
     accepted: boolean;
     lightOk: boolean;
     message: string;
+    needsChoice?: boolean;
+    candidates?: {
+      id: string;
+      label: string;
+      name: string;
+      step?: "arriba" | "abajo" | "calzado" | "extras";
+      subtype?: string;
+      box: { x: number; y: number; w: number; h: number };
+    }[];
     name?: string;
     step?: "arriba" | "abajo" | "calzado" | "extras";
     subtype?: string;

@@ -1,11 +1,9 @@
 import { useTheme } from "../theme/ThemeContext";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Animated,
-  Easing,
   Image,
   Keyboard,
-  LayoutChangeEvent,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -17,44 +15,57 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { analyzeGarmentPhoto, uploadImage } from "../auth/api";
-import { useAuth } from "../auth/AuthContext";
-import { useTrialNotice } from "../auth/TrialNotice";
+import { ClosetSkeleton } from "../components/ClosetSkeleton";
+import { ScanProgressBadge } from "../components/ScanProgressBadge";
 import { RootStackParamList } from "../navigation/types";
+import { ScanDraft, ScanJob, useScanQueue } from "../outfit/scanQueue";
 import { WARDROBE_STEPS, WardrobeStep } from "../outfit/wardrobe";
-import { addGarment, GarmentAttributes } from "../outfit/userWardrobe";
-import { vaneGold } from "../theme/gold";
-import { colors, getThemeMode, radius, type, liveStyles } from "../theme/ios";
+import {
+  addGarment,
+  readUserWardrobe,
+  updateGarment,
+} from "../outfit/userWardrobe";
+import { uploadImage } from "../auth/api";
 import { normalizeCapturedImage } from "../utils/normalizeImage";
+import { colors, radius, type, liveStyles } from "../theme/ios";
 
 type Props = NativeStackScreenProps<RootStackParamList, "AddGarment">;
 
-type Draft = {
-  uri: string;
-  base64?: string;
-  mimeType: string;
-  name: string;
-  step: WardrobeStep;
-  subtype: string;
-  size: string;
-  attributes: GarmentAttributes;
-  notes?: string;
-};
+type Draft = ScanDraft;
+
+const GOAL = 5;
+const GALLERY_LIMIT = 15;
 
 export default function AddGarmentView({ navigation, route }: Props) {
   useTheme();
-  const { session } = useAuth();
-  const { noteSpend, explainTrial, guardTokens } = useTrialNotice();
+  const {
+    jobs,
+    ready: historyReady,
+    enqueue: queuePhotos,
+    patchJob,
+    retryWithHints,
+    withWardrobe,
+  } = useScanQueue();
   const insets = useSafeAreaInsets();
-  const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [hint, setHint] = useState("");
-  const [previewUri, setPreviewUri] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [scanHeight, setScanHeight] = useState(0);
+  const [ownCount, setOwnCount] = useState(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const scanAnim = useRef(new Animated.Value(0)).current;
+  const savedSeen = useRef(0);
+  const manualSeen = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    let alive = true;
+    readUserWardrobe().then((list) => {
+      if (alive) setOwnCount(list.filter((item) => !item.starter).length);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
@@ -69,187 +80,188 @@ export default function AddGarmentView({ navigation, route }: Props) {
     };
   }, []);
 
-  const subtypes = useMemo(() => {
-    if (!draft) return [];
-    const step = WARDROBE_STEPS.find((entry) => entry.key === draft.step);
-    return (step?.subtypes ?? []).filter((item) => item !== "Todos");
-  }, [draft]);
+  const detail = jobs.find((job) => job.id === editingId) ?? null;
 
   useEffect(() => {
-    if (!busy || scanHeight <= 0) {
-      scanAnim.stopAnimation();
-      scanAnim.setValue(0);
+    if (!detail) return;
+    if (detail.draft) {
+      setEdit((current) => current ?? { ...detail.draft!, size: detail.draft!.size });
       return;
     }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(scanAnim, {
-          toValue: 1,
-          duration: 1600,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(scanAnim, {
-          toValue: 0,
-          duration: 1600,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]),
+    if (detail.localUri && (detail.status === "needsManual" || detail.status === "skipped" || detail.status === "error")) {
+      setEdit((current) => current ?? blankDraft(detail.localUri));
+    }
+  }, [detail]);
+
+  useEffect(() => {
+    const waiting = jobs.find(
+      (job) => job.status === "needsManual" && job.draft && !manualSeen.current.has(job.id),
     );
-    loop.start();
-    return () => loop.stop();
-  }, [busy, scanAnim, scanHeight]);
+    if (!waiting || editingId) return;
+    manualSeen.current.add(waiting.id);
+    setEdit({ ...waiting.draft!, size: waiting.draft!.size });
+    setEditingId(waiting.id);
+    setHint(waiting.message || "Completa la prenda a mano.");
+  }, [jobs, editingId]);
 
-  const scanTranslateY =
-    scanHeight > 0
-      ? scanAnim.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0, Math.max(scanHeight - 3, 0)],
-        })
-      : 0;
+  const processing = jobs.some((job) => job.status === "queued" || job.status === "scanning");
+  const savedCount = jobs.filter((job) => job.status === "saved").length;
 
-  function onScanLayout(e: LayoutChangeEvent) {
-    setScanHeight(e.nativeEvent.layout.height);
-  }
+  useEffect(() => {
+    const delta = savedCount - savedSeen.current;
+    if (delta > 0) {
+      const latest = [...jobs].reverse().find((job) => job.status === "saved" && job.draft);
+      if (latest?.draft) setHint(`${latest.draft.name} quedó en ${stepTitle(latest.draft.step)}.`);
+      setOwnCount((count) => count + delta);
+      setError("");
+    }
+    savedSeen.current = savedCount;
+  }, [jobs, savedCount]);
 
-  async function pick(source: "library" | "camera") {
-    if (busy || saving) return;
+  function enqueue(assets: ImagePicker.ImagePickerAsset[]) {
     setError("");
-    setHint("");
+    queuePhotos(assets, { dirty: Boolean(route.params?.dirty) });
+  }
 
-    if (source === "camera") {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        setError("Necesitas permitir la cámara para escanear la prenda.");
-        return;
-      }
-    } else {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        setError("Necesitas permitir la galería para subir la prenda.");
-        return;
-      }
+  async function burstCamera() {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      setError("Necesitas permitir la cámara para escanear la prenda.");
+      return;
     }
-
-    const result =
-      source === "camera"
-        ? await ImagePicker.launchCameraAsync({
-            mediaTypes: ["images"],
-            quality: 0.8,
-            exif: true,
-          })
-        : await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ["images"],
-            quality: 0.8,
-            exif: true,
-          });
-
-    if (result.canceled || !result.assets[0]) return;
-    if (guardTokens(1)) return;
-    const asset = result.assets[0];
-    setDraft(null);
-    setBusy(true);
-    try {
-      const normalized = await normalizeCapturedImage({
-        uri: asset.uri,
-        width: asset.width,
-        height: asset.height,
-        exif: asset.exif as Record<string, unknown> | undefined,
+    for (;;) {
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+        exif: true,
       });
-      const mimeType = normalized.mimeType;
-      setPreviewUri(normalized.uri);
-      const imageBase64 = normalized.base64 ?? (await readUriAsBase64(normalized.uri));
-      const scan = await analyzeGarmentPhoto({
-        imageBase64,
-        mimeType,
-        email: session?.email,
-      });
-      await noteSpend(scan.tokens);
-
-      if (!scan.accepted) {
-        setError(scan.message || "Esta no. Tiene que ser una prenda.");
-        return;
-      }
-      if (!scan.lightOk) {
-        setHint(scan.message || "La luz no alcanza. Toma otra foto.");
-        return;
-      }
-      if (!scan.step) {
-        setError("No pude clasificar la prenda. Intenta de nuevo.");
-        return;
-      }
-
-      setDraft({
-        uri: normalized.uri,
-        base64: normalized.base64,
-        mimeType,
-        name: scan.name?.trim() || "Prenda",
-        step: scan.step,
-        subtype: scan.subtype?.trim() || "Otro",
-        size: "",
-        attributes: {
-          colorPrimary: scan.colorPrimary || "desconocido",
-          colorSecondary: scan.colorSecondary,
-          colorTemperature: scan.colorTemperature,
-          material: scan.material,
-          texture: scan.texture,
-          silhouette: scan.silhouette,
-          fit: scan.fit,
-          formality: scan.formality,
-          climate: scan.climate,
-          layerRole: scan.layerRole,
-          notes: scan.notes,
-        },
-        notes: scan.notes,
-      });
-      setHint(scan.message || "Prenda lista. Revisa y guarda.");
-    } catch (cause) {
-      if (explainTrial(cause)) {
-        setError("");
-        return;
-      }
-      setError(cause instanceof Error ? cause.message : "No se pudo analizar la prenda.");
-    } finally {
-      setBusy(false);
+      if (result.canceled || !result.assets[0]) break;
+      enqueue(result.assets);
     }
   }
 
-  async function save() {
-    if (!draft || saving) return;
+  async function pickGallery() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError("Necesitas permitir la galería para subir la prenda.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+      exif: true,
+      allowsMultipleSelection: true,
+      selectionLimit: GALLERY_LIMIT,
+    });
+    if (result.canceled || !result.assets.length) return;
+    enqueue(result.assets);
+  }
+
+  function openDetail(job: ScanJob) {
+    if (job.draft) {
+      setEdit({ ...job.draft, size: job.draft.size });
+    } else if (job.localUri && (job.status === "needsManual" || job.status === "skipped" || job.status === "error")) {
+      setEdit(blankDraft(job.localUri));
+    } else {
+      setEdit(null);
+    }
+    setEditingId(job.id);
+    setError("");
+  }
+
+  function retryScan() {
+    if (!edit || !editingId || saving) return;
+    const job = jobs.find((entry) => entry.id === editingId);
+    if (!job || job.garmentId) return;
+    retryWithHints(
+      job.id,
+      {
+        name: edit.name.trim() || undefined,
+        step: edit.step,
+        subtype: edit.subtype.trim() || undefined,
+        size: edit.size.trim() || undefined,
+        colorPrimary: edit.attributes.colorPrimary,
+      },
+      edit,
+    );
+    setEditingId(null);
+    setEdit(null);
+    setHint("Reintentando el análisis con tus datos…");
+    setError("");
+  }
+
+  async function saveEdits() {
+    if (!edit || !editingId || saving) return;
+    const job = jobs.find((entry) => entry.id === editingId);
+    if (!job) return;
     setSaving(true);
     setError("");
     try {
-      const base64 = draft.base64
-        ? draft.base64
-        : draft.uri.startsWith("data:")
-          ? draft.uri.slice(draft.uri.indexOf(",") + 1)
-          : await readUriAsBase64(draft.uri);
-      const uploaded = await uploadImage({
-        imageBase64: base64,
-        mimeType: draft.mimeType,
-        folder: "dovane/wardrobe",
-      });
-      const imageUri = uploaded.url;
-      await addGarment({
-        id: `g-${Date.now()}`,
-        name: draft.name.trim() || "Prenda",
-        step: draft.step,
-        subtype: draft.subtype.trim() || "Otro",
-        imageUri,
-        size: draft.size.trim() || undefined,
-        attributes: draft.attributes,
-        dirty: Boolean(route.params?.dirty),
-      });
-      navigation.goBack();
+      const name = edit.name.trim() || "Prenda";
+      const size = edit.size.trim();
+      const subtype = edit.subtype.trim() || "Otro";
+      if (job.garmentId) {
+        await withWardrobe(() =>
+          updateGarment(job.garmentId as string, {
+            name,
+            step: edit.step,
+            subtype,
+            size: size || undefined,
+          }),
+        );
+        patchJob(job.id, {
+          status: "saved",
+          draft: { ...edit, name, size, subtype },
+          message: "Guardada",
+        });
+        setHint("Cambios guardados.");
+      } else {
+        let imageUri = edit.uri || job.localUri;
+        if (!/^https?:\/\//i.test(imageUri)) {
+          const normalized = await normalizeCapturedImage({
+            uri: imageUri,
+            width: job.width,
+            height: job.height,
+            exif: job.exif,
+          });
+          const imageBase64 = normalized.base64 ?? (await readUriAsBase64(normalized.uri));
+          const uploaded = await uploadImage({
+            imageBase64,
+            mimeType: normalized.mimeType,
+            folder: "dovane/wardrobe",
+          });
+          imageUri = uploaded.url;
+        }
+        const garment = await withWardrobe(() =>
+          addGarment({
+            id: `g-${Date.now()}-manual`,
+            name,
+            step: edit.step,
+            subtype,
+            imageUri,
+            size: size || undefined,
+            attributes: edit.attributes,
+            dirty: Boolean(job.dirty),
+          }),
+        );
+        patchJob(job.id, {
+          status: "saved",
+          garmentId: garment.id,
+          localUri: imageUri,
+          draft: { ...edit, name, size, subtype, uri: imageUri },
+          message: "Guardada",
+        });
+        setOwnCount((count) => count + 1);
+        setHint(`${name} quedó en ${stepTitle(edit.step)}.`);
+      }
+      setEditingId(null);
+      setEdit(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo guardar.");
     } finally {
       setSaving(false);
     }
   }
-
-  const showPreview = Boolean(previewUri) && (busy || !draft);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
@@ -258,7 +270,9 @@ export default function AddGarmentView({ navigation, route }: Props) {
           <Text style={styles.backChevron}>‹</Text>
         </Pressable>
         <Text style={styles.topTitle}>Nueva prenda</Text>
-        <View style={styles.backBtn} />
+        <View style={styles.backBtn}>
+          <ScanProgressBadge floating={false} />
+        </View>
       </View>
 
       <ScrollView
@@ -275,158 +289,231 @@ export default function AddGarmentView({ navigation, route }: Props) {
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.lead}>
-          Sube una foto o escanea con la cámara. Mejor sobre cama o gancho, con buena luz; en calzado
-          evita fotos con el pie puesto. DOVANE lee color, material, corte y formalidad.
-        </Text>
+        <Text style={styles.lead}>Foto o galería. Si salen varias, eliges cuál.</Text>
+        {ownCount < GOAL ? (
+          <Text style={styles.goal}>{ownCount}/5 para armar looks</Text>
+        ) : null}
 
         <View style={styles.actions}>
           <Pressable
-            disabled={busy || saving}
-            onPress={() => pick("camera")}
+            onPress={() => void burstCamera()}
             style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
           >
             <Text style={styles.actionTitle}>Escanear</Text>
-            <Text style={styles.actionBody}>Tomar foto</Text>
           </Pressable>
           <Pressable
-            disabled={busy || saving}
-            onPress={() => pick("library")}
+            onPress={() => void pickGallery()}
             style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
           >
-            <Text style={styles.actionTitle}>Subir</Text>
-            <Text style={styles.actionBody}>Desde galería</Text>
+            <Text style={styles.actionTitle}>Galería</Text>
           </Pressable>
         </View>
-
-        {showPreview && previewUri ? (
-          <View style={styles.scanCard}>
-            <View style={styles.scanFrame} onLayout={onScanLayout}>
-              <Image source={{ uri: previewUri }} style={styles.scanPhoto} resizeMode="cover" />
-              {busy ? (
-                <>
-                  <View style={styles.scanDim} pointerEvents="none" />
-                  <View style={styles.scanCorners} pointerEvents="none">
-                    <View style={[styles.corner, styles.cornerTL]} />
-                    <View style={[styles.corner, styles.cornerTR]} />
-                    <View style={[styles.corner, styles.cornerBL]} />
-                    <View style={[styles.corner, styles.cornerBR]} />
-                  </View>
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[styles.scanBeam, { transform: [{ translateY: scanTranslateY }] }]}
-                  />
-                </>
-              ) : null}
-            </View>
-            <Text style={styles.scanCaption}>
-              {busy ? "Analizando prenda…" : error ? "Revisa la foto e intenta de nuevo" : "Listo"}
-            </Text>
-          </View>
-        ) : null}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {hint && !error ? <Text style={styles.hint}>{hint}</Text> : null}
 
-        {draft ? (
-          <View style={styles.card}>
-            <Image source={{ uri: draft.uri }} style={styles.photo} resizeMode="cover" />
-
-            <Text style={styles.fieldLabel}>Nombre</Text>
-            <TextInput
-              value={draft.name}
-              onChangeText={(name) => setDraft({ ...draft, name })}
-              placeholder="Nombre de la prenda"
-              placeholderTextColor={colors.tertiary}
-              style={styles.input}
-            />
-
-            <Text style={styles.fieldLabel}>Talla (tú la escribes)</Text>
-            <TextInput
-              value={draft.size}
-              onChangeText={(size) => setDraft({ ...draft, size })}
-              placeholder="Ej. M, 32, 9"
-              placeholderTextColor={colors.tertiary}
-              style={styles.input}
-            />
-
-            <Text style={styles.fieldLabel}>Categoría</Text>
-            <View style={styles.chips}>
-              {WARDROBE_STEPS.map((step) => {
-                const on = draft.step === step.key;
-                return (
-                  <Pressable
-                    key={step.key}
-                    onPress={() =>
-                      setDraft({
-                        ...draft,
-                        step: step.key,
-                        subtype: step.subtypes.find((s) => s !== "Todos") || "Otro",
-                      })
-                    }
-                    style={[styles.chip, on && styles.chipOn]}
+        <View style={styles.tray}>
+          <Text style={styles.trayTitle}>{processing ? "Procesando" : "Historial"}</Text>
+          {!historyReady ? (
+            <ClosetSkeleton count={2} />
+          ) : jobs.length === 0 ? (
+            <Text style={styles.trayEmpty}>Sin escaneos aún</Text>
+          ) : (
+            [...jobs].reverse().map((job) => (
+              <Pressable
+                key={job.id}
+                onPress={() => openDetail(job)}
+                style={({ pressed }) => [styles.historyRow, pressed && styles.pressed]}
+              >
+                <Image
+                  source={{ uri: job.draft?.uri || job.remoteUri || job.localUri }}
+                  style={styles.historyPhoto}
+                />
+                <View style={styles.historyMeta}>
+                  <Text style={styles.historyName} numberOfLines={1}>
+                    {job.draft?.name || jobLabel(job)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.historySub,
+                      job.status === "saved" && styles.trayStatusOk,
+                      job.status === "needsManual" && styles.trayStatusWarn,
+                      (job.status === "error" || job.status === "skipped") && styles.trayStatusBad,
+                    ]}
+                    numberOfLines={1}
                   >
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{step.title}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.fieldLabel}>Tipo</Text>
-            <View style={styles.chips}>
-              {subtypes.map((subtype) => {
-                const on = draft.subtype === subtype;
-                return (
-                  <Pressable
-                    key={subtype}
-                    onPress={() => setDraft({ ...draft, subtype })}
-                    style={[styles.chip, on && styles.chipOn]}
-                  >
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{subtype}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={styles.metaGrid}>
-              <Meta label="Color" value={draft.attributes.colorPrimary} />
-              <Meta label="Material" value={draft.attributes.material} />
-              <Meta label="Silueta" value={draft.attributes.silhouette} />
-              <Meta label="Ajuste" value={draft.attributes.fit} />
-              <Meta label="Formalidad" value={draft.attributes.formality} />
-              <Meta label="Clima" value={draft.attributes.climate} />
-            </View>
-
-            {draft.notes ? <Text style={styles.notes}>{draft.notes}</Text> : null}
-
-            <Pressable
-              disabled={saving}
-              onPress={save}
-              style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.saveText}>
-                {saving
-                  ? "Guardando…"
-                  : route.params?.dirty
-                    ? "Guardar en ropa sucia"
-                    : "Guardar en armario"}
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
+                    {job.draft
+                      ? `${stepTitle(job.draft.step)} · ${job.draft.subtype}`
+                      : job.message || jobLabel(job)}
+                  </Text>
+                </View>
+              </Pressable>
+            ))
+          )}
+        </View>
       </ScrollView>
+
+      <Modal
+        visible={Boolean(editingId)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setEditingId(null);
+          setEdit(null);
+        }}
+      >
+        <View style={styles.detailRoot}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              setEditingId(null);
+              setEdit(null);
+            }}
+          />
+          <View style={[styles.detailSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {detail ? (
+                <>
+                  {edit ? (
+                    <View style={styles.form}>
+                      <Image
+                        source={{ uri: edit.uri || detail.remoteUri || detail.localUri }}
+                        style={styles.photo}
+                        resizeMode="cover"
+                      />
+
+                      <View style={styles.section}>
+                        <Text style={styles.fieldLabel}>Nombre</Text>
+                        <TextInput
+                          value={edit.name}
+                          onChangeText={(name) => setEdit({ ...edit, name })}
+                          placeholder="Nombre"
+                          placeholderTextColor={colors.tertiary}
+                          style={styles.input}
+                        />
+                      </View>
+
+                      <View style={styles.section}>
+                        <Text style={styles.fieldLabel}>Talla</Text>
+                        <TextInput
+                          value={edit.size}
+                          onChangeText={(size) => setEdit({ ...edit, size })}
+                          placeholder="Opcional"
+                          placeholderTextColor={colors.tertiary}
+                          style={styles.input}
+                        />
+                      </View>
+
+                      <View style={styles.section}>
+                        <Text style={styles.fieldLabel}>Categoría</Text>
+                        <View style={styles.chips}>
+                          {WARDROBE_STEPS.map((step) => {
+                            const on = edit.step === step.key;
+                            return (
+                              <Pressable
+                                key={step.key}
+                                onPress={() => setEdit({ ...edit, step: step.key })}
+                                style={[styles.chip, on && styles.chipOn]}
+                              >
+                                <Text style={[styles.chipText, on && styles.chipTextOn]}>{step.title}</Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+
+                      <View style={styles.section}>
+                        <Text style={styles.fieldLabel}>Tipo</Text>
+                        <TextInput
+                          value={edit.subtype}
+                          onChangeText={(subtype) => setEdit({ ...edit, subtype })}
+                          placeholder="Ej. Camisa, Jeans"
+                          placeholderTextColor={colors.tertiary}
+                          style={styles.input}
+                        />
+                      </View>
+
+                      <View style={styles.metaBlock}>
+                        <View style={styles.metaHeader}>
+                          <Text style={styles.metaTitle}>Detalle</Text>
+                          {!detail.garmentId ? (
+                            <Pressable
+                              accessibilityLabel="Reintentar análisis"
+                              accessibilityRole="button"
+                              hitSlop={8}
+                              disabled={saving}
+                              onPress={retryScan}
+                              style={({ pressed }) => [styles.retryBtn, pressed && styles.pressed]}
+                            >
+                              <Text style={styles.retryIcon}>↻</Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                        <View style={styles.metaGrid}>
+                          <Meta label="Color" value={edit.attributes.colorPrimary} />
+                          <Meta label="Material" value={edit.attributes.material} />
+                          <Meta label="Silueta" value={edit.attributes.silhouette} />
+                          <Meta label="Ajuste" value={edit.attributes.fit} />
+                          <Meta label="Formalidad" value={edit.attributes.formality} />
+                          <Meta label="Clima" value={edit.attributes.climate} />
+                        </View>
+                        {edit.notes ? <Text style={styles.notes}>{edit.notes}</Text> : null}
+                      </View>
+
+                      <Pressable
+                        disabled={saving}
+                        onPress={() => void saveEdits()}
+                        style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.saveText}>
+                          {saving ? "Guardando…" : detail.garmentId ? "Guardar cambios" : "Guardar prenda"}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Text style={styles.detailWait}>{detail.message || jobLabel(detail)}</Text>
+                  )}
+                </>
+              ) : null}
+              <Pressable
+                onPress={() => {
+                  setEditingId(null);
+                  setEdit(null);
+                }}
+                style={styles.modalClose}
+              >
+                <Text style={styles.modalCloseText}>Cerrar</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
-function Meta({ label, value }: { label: string; value?: string }) {
-  if (!value) return null;
-  return (
-    <View style={styles.metaItem}>
-      <Text style={styles.metaLabel}>{label}</Text>
-      <Text style={styles.metaValue}>{value}</Text>
-    </View>
-  );
+function stepTitle(step: WardrobeStep) {
+  return WARDROBE_STEPS.find((entry) => entry.key === step)?.title ?? step;
+}
+
+function blankDraft(uri: string): Draft {
+  return {
+    uri,
+    name: "",
+    step: "arriba",
+    subtype: "",
+    size: "",
+    attributes: { colorPrimary: "desconocido" },
+  };
+}
+
+function jobLabel(job: ScanJob) {
+  if (job.status === "queued") return "En cola";
+  if (job.status === "scanning") return "Procesando";
+  if (job.status === "needsChoice") return "Elige prenda";
+  if (job.status === "needsManual") return "Editar a mano";
+  if (job.status === "saved") return job.draft?.name || "Guardada";
+  return job.status === "skipped" ? "Otra foto" : "Error";
 }
 
 async function readUriAsBase64(uri: string) {
@@ -442,6 +529,16 @@ async function readUriAsBase64(uri: string) {
     reader.onerror = () => reject(new Error("No se pudo leer la foto."));
     reader.readAsDataURL(blob);
   });
+}
+
+function Meta({ label, value }: { label: string; value?: string }) {
+  if (!value) return null;
+  return (
+    <View style={styles.metaItem}>
+      <Text style={styles.metaLabel}>{label}</Text>
+      <Text style={styles.metaValue}>{value}</Text>
+    </View>
+  );
 }
 
 const styles = liveStyles(() => StyleSheet.create({
@@ -476,11 +573,17 @@ const styles = liveStyles(() => StyleSheet.create({
   },
   scroll: {
     paddingHorizontal: 20,
-    paddingTop: 8,
-    gap: 14,
+    paddingTop: 4,
+    gap: 12,
   },
   lead: {
     ...type.callout,
+    color: colors.secondary,
+  },
+  goal: {
+    ...type.footnote,
+    fontWeight: "600",
+    marginTop: -4,
   },
   actions: {
     flexDirection: "row",
@@ -488,146 +591,148 @@ const styles = liveStyles(() => StyleSheet.create({
   },
   actionBtn: {
     flex: 1,
-    minHeight: 88,
+    minHeight: 56,
     borderRadius: radius.group,
     borderCurve: "continuous",
     borderWidth: 1,
     borderColor: colors.separator,
     backgroundColor: colors.surface,
-    padding: 14,
+    paddingHorizontal: 14,
     justifyContent: "center",
-    gap: 4,
   },
   actionTitle: {
     ...type.headline,
   },
-  actionBody: {
-    ...type.footnote,
+  tray: {
+    gap: 8,
+    marginTop: 4,
   },
-  scanCard: {
+  trayTitle: {
+    ...type.headline,
+  },
+  trayEmpty: {
+    ...type.footnote,
+    color: colors.secondary,
+  },
+  historyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
     borderRadius: radius.group,
     borderCurve: "continuous",
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.separator,
     backgroundColor: colors.surface,
-    overflow: "hidden",
   },
-  scanFrame: {
-    width: "100%",
-    aspectRatio: 0.85,
+  historyPhoto: {
+    width: 56,
+    height: 70,
+    borderRadius: 10,
     backgroundColor: colors.surfaceRaised,
-    overflow: "hidden",
   },
-  scanPhoto: {
-    ...StyleSheet.absoluteFill,
+  historyMeta: {
+    flex: 1,
+    gap: 2,
   },
-  scanDim: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.28)",
+  historyName: {
+    ...type.headline,
   },
-  scanCorners: {
-    ...StyleSheet.absoluteFill,
-  },
-  corner: {
-    position: "absolute",
-    width: 28,
-    height: 28,
-    borderColor: vaneGold(getThemeMode()).solid,
-  },
-  cornerTL: {
-    top: 14,
-    left: 14,
-    borderTopWidth: 2,
-    borderLeftWidth: 2,
-  },
-  cornerTR: {
-    top: 14,
-    right: 14,
-    borderTopWidth: 2,
-    borderRightWidth: 2,
-  },
-  cornerBL: {
-    bottom: 14,
-    left: 14,
-    borderBottomWidth: 2,
-    borderLeftWidth: 2,
-  },
-  cornerBR: {
-    bottom: 14,
-    right: 14,
-    borderBottomWidth: 2,
-    borderRightWidth: 2,
-  },
-  scanBeam: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: vaneGold(getThemeMode()).solid,
-    shadowColor: vaneGold(getThemeMode()).solid,
-    shadowOpacity: 0.9,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 0 },
-  },
-  scanCaption: {
+  historySub: {
     ...type.footnote,
-    fontWeight: "600",
-    letterSpacing: 0.4,
-    color: vaneGold(getThemeMode()).solid,
+  },
+  detailRoot: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  detailSheet: {
+    maxHeight: "88%",
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 16,
+    paddingHorizontal: 18,
+  },
+  detailWait: {
+    ...type.callout,
+    padding: 16,
+  },
+  trayRow: {
+    gap: 10,
+    paddingVertical: 4,
+  },
+  trayItem: {
+    width: 84,
+    gap: 6,
+  },
+  trayPhoto: {
+    width: 84,
+    height: 104,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceRaised,
+  },
+  trayStatus: {
+    ...type.caption,
     textAlign: "center",
-    paddingVertical: 12,
+  },
+  trayStatusOk: {
+    color: colors.success,
+  },
+  trayStatusWarn: {
+    color: "#C48A2A",
+  },
+  trayStatusBad: {
+    color: colors.danger,
   },
   error: {
-    ...type.callout,
+    ...type.footnote,
     color: colors.danger,
   },
   hint: {
-    ...type.callout,
+    ...type.footnote,
     color: colors.success,
   },
-  card: {
-    borderRadius: radius.group,
-    borderCurve: "continuous",
-    borderWidth: 1,
-    borderColor: colors.separator,
-    backgroundColor: colors.surface,
-    overflow: "hidden",
-    paddingBottom: 16,
-    gap: 8,
+  form: {
+    gap: 14,
+    paddingBottom: 8,
   },
   photo: {
     width: "100%",
-    aspectRatio: 0.85,
+    aspectRatio: 1.15,
+    borderRadius: radius.group,
+    borderCurve: "continuous",
     backgroundColor: colors.surfaceRaised,
+  },
+  section: {
+    gap: 6,
   },
   fieldLabel: {
     ...type.footnote,
     fontWeight: "600",
     letterSpacing: 0.4,
-    paddingHorizontal: 14,
-    marginTop: 6,
+    color: colors.secondary,
   },
   input: {
-    marginHorizontal: 14,
-    height: 44,
+    ...type.body,
+    height: 46,
     borderRadius: radius.control,
     borderCurve: "continuous",
     borderWidth: 1,
     borderColor: colors.separator,
     backgroundColor: colors.surfaceRaised,
     color: colors.label,
-    paddingHorizontal: 12,
-    ...type.body,
+    paddingHorizontal: 14,
   },
   chips: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    paddingHorizontal: 14,
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: radius.control,
     borderCurve: "continuous",
     borderWidth: 1,
@@ -646,16 +751,50 @@ const styles = liveStyles(() => StyleSheet.create({
   chipTextOn: {
     color: colors.bg,
   },
+  metaBlock: {
+    gap: 12,
+    paddingTop: 4,
+    paddingBottom: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator,
+  },
+  metaHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 8,
+    gap: 8,
+  },
+  metaTitle: {
+    ...type.footnote,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+    color: colors.secondary,
+  },
+  retryBtn: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.separator,
+    backgroundColor: colors.surfaceRaised,
+  },
+  retryIcon: {
+    fontSize: 18,
+    color: colors.link,
+    lineHeight: 20,
+    fontWeight: "700",
+  },
   metaGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
-    paddingHorizontal: 14,
-    marginTop: 6,
+    gap: 14,
   },
   metaItem: {
     width: "47%",
-    gap: 2,
+    gap: 4,
   },
   metaLabel: {
     ...type.caption,
@@ -667,12 +806,11 @@ const styles = liveStyles(() => StyleSheet.create({
   },
   notes: {
     ...type.callout,
-    paddingHorizontal: 14,
+    lineHeight: 22,
     marginTop: 4,
   },
   saveBtn: {
-    marginTop: 10,
-    marginHorizontal: 14,
+    marginTop: 4,
     height: 52,
     borderRadius: radius.control,
     borderCurve: "continuous",
@@ -687,5 +825,13 @@ const styles = liveStyles(() => StyleSheet.create({
   },
   pressed: {
     opacity: 0.82,
+  },
+  modalClose: {
+    alignItems: "center",
+    paddingVertical: 6,
+  },
+  modalCloseText: {
+    ...type.headline,
+    color: colors.link,
   },
 }));

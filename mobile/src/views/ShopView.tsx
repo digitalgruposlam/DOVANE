@@ -22,6 +22,7 @@ import { DEFAULT_TOKENS } from "../auth/session";
 import { AnimatedShopPlaceholder } from "../components/AnimatedShopPlaceholder";
 import { AppTab, FloatingTabBar } from "../components/FloatingTabBar";
 import { ScanAnalyzingCard } from "../components/ScanAnalyzingCard";
+import { ScanProgressBadge } from "../components/ScanProgressBadge";
 import { ShopFiltersCoach } from "../components/ShopFiltersCoach";
 import { ShopFiltersPanel } from "../components/ShopFiltersPanel";
 import { ShopProductCatalog } from "../components/ShopProductCatalog";
@@ -72,6 +73,7 @@ export default function ShopView({ navigation, route }: Props) {
   const [products, setProducts] = useState<ShopProduct[]>([]);
   const [error, setError] = useState("");
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoSize, setPhotoSize] = useState<{ width?: number; height?: number }>({});
   const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [scanCaption, setScanCaption] = useState("Analizando prenda…");
@@ -339,6 +341,7 @@ export default function ShopView({ navigation, route }: Props) {
     setProducts([]);
     setReply("");
     setPhotoUri(asset.uri);
+    setPhotoSize({ width: asset.width, height: asset.height });
 
     requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({ y: Math.max(0, searchY.current - 24), animated: true });
@@ -352,6 +355,7 @@ export default function ShopView({ navigation, route }: Props) {
         exif: asset.exif as Record<string, unknown> | undefined,
       });
       setPhotoUri(normalized.uri);
+      setPhotoSize({ width: normalized.width, height: normalized.height });
       const imageBase64 = normalized.base64 ?? (await readUriAsBase64(normalized.uri));
       setScanCaption("Leyendo el look…");
       const context = await loadContext();
@@ -444,10 +448,11 @@ export default function ShopView({ navigation, route }: Props) {
       >
         <View style={[styles.column, { paddingTop: insets.top + 8 }]}>
           <View style={styles.topBar}>
-            <View style={styles.topSide}>
+            <View style={[styles.topSide, styles.menuSide]}>
               <Pressable hitSlop={8} style={styles.topBtn} onPress={() => setMenuOpen(true)}>
                 <MenuIcon size={22} color={colors.label} />
               </Pressable>
+              <ScanProgressBadge />
             </View>
             <Image
               source={brandMark}
@@ -492,10 +497,7 @@ export default function ShopView({ navigation, route }: Props) {
           >
             <Text style={styles.kicker}>COMPRAS</Text>
             <Text style={styles.title}>Encuentra tu próxima prenda</Text>
-            <Text style={styles.subtitle}>
-              VANE puede sugerirte prendas, un outfit completo o piezas parecidas a una foto. Tu
-              presupuesto de filtros aplica a todo.
-            </Text>
+            <Text style={styles.subtitle}>Busca, pide ideas a VANE o sube una foto.</Text>
 
             <Pressable
               onPress={() => {
@@ -510,8 +512,8 @@ export default function ShopView({ navigation, route }: Props) {
             >
               <Text style={styles.filterHintText}>
                 {filters.maxBudgetMxn != null
-                  ? `Presupuesto: hasta $${filters.maxBudgetMxn.toLocaleString("es-MX")} MXN`
-                  : "Define tu presupuesto antes de buscar o pedir recomendaciones"}
+                  ? `Hasta $${filters.maxBudgetMxn.toLocaleString("es-MX")} MXN`
+                  : "Presupuesto"}
               </Text>
               <Text style={styles.filterHintLink}>Ajustar</Text>
             </Pressable>
@@ -619,6 +621,8 @@ export default function ShopView({ navigation, route }: Props) {
             {photoUri && (analyzingPhoto || mode === "visual") ? (
               <ScanAnalyzingCard
                 uri={photoUri}
+                width={photoSize.width}
+                height={photoSize.height}
                 analyzing={analyzingPhoto}
                 caption={
                   analyzingPhoto
@@ -807,6 +811,11 @@ const styles = liveStyles(() => StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
     lineHeight: 12,
+  },
+  menuSide: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   brand: {
     width: 128,

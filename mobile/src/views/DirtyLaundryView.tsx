@@ -4,6 +4,7 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../theme/ThemeContext";
+import { ClosetSkeleton } from "../components/ClosetSkeleton";
 import { GarmentPhoto } from "../components/GarmentPhoto";
 import { TrashIcon } from "../components/TabIcons";
 import { RootStackParamList } from "../navigation/types";
@@ -103,11 +104,7 @@ function LaundryDaysSlider({
   return (
     <View style={styles.sliderBlock}>
       <Text style={styles.sliderValue}>{laundryHoldLabel(shown)}</Text>
-      <Text style={styles.sliderHint}>
-        {manual
-          ? "No vuelve sola. La sacas tú con el botón."
-          : "Desliza a la derecha para más días. Si pasas de 10, queda en manual."}
-      </Text>
+      <Text style={styles.sliderHint}>{manual ? "Manual: la sacas tú." : "Días hasta que vuelva sola."}</Text>
       <View
         ref={rowRef}
         style={styles.sliderRow}
@@ -137,17 +134,26 @@ export default function DirtyLaundryView({ navigation }: Props) {
   useTheme();
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<StoredGarment[]>([]);
+  const [booting, setBooting] = useState(true);
   const [holdDays, setHoldDays] = useState<LaundryHoldDays>(2);
   const [pendingDelete, setPendingDelete] = useState<StoredGarment | null>(null);
   const [sliderLock, setSliderLock] = useState(false);
 
   const reload = useCallback(() => {
     let alive = true;
-    Promise.all([readUserWardrobe(), readClosetSettings()]).then(([list, settings]) => {
-      if (!alive) return;
-      setItems(list.filter((item) => item.dirty));
-      setHoldDays(settings.laundryHoldDays);
-    });
+    Promise.all([readUserWardrobe(), readClosetSettings()])
+      .then(([list, settings]) => {
+        if (!alive) return;
+        setItems(list.filter((item) => item.dirty));
+        setHoldDays(settings.laundryHoldDays);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setItems([]);
+      })
+      .finally(() => {
+        if (alive) setBooting(false);
+      });
     return () => {
       alive = false;
     };
@@ -206,10 +212,12 @@ export default function DirtyLaundryView({ navigation }: Props) {
           <Text style={styles.addBtnText}>Agregar ropa sucia</Text>
         </Pressable>
 
-        {items.length === 0 ? (
+        {booting ? (
+          <ClosetSkeleton />
+        ) : items.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No hay ropa sucia</Text>
-            <Text style={styles.emptyBody}>Marca una prenda como sucia desde el armario, o agrégala aquí.</Text>
+            <Text style={styles.emptyTitle}>Vacío</Text>
+            <Text style={styles.emptyBody}>Márcala sucia en el armario o agrégala aquí.</Text>
           </View>
         ) : (
           <View style={styles.grid}>

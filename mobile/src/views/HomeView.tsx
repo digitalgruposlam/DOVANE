@@ -7,7 +7,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthContext";
 import { DEFAULT_TOKENS } from "../auth/session";
 import { AppTab, FloatingTabBar } from "../components/FloatingTabBar";
+import { HomeSkeleton } from "../components/ClosetSkeleton";
 import { OutfitCatalog } from "../components/OutfitCatalog";
+import { ScanProgressBadge } from "../components/ScanProgressBadge";
 import { MenuIcon } from "../components/TabIcons";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { SavedToast } from "../components/SavedToast";
@@ -55,6 +57,7 @@ export default function HomeView({ navigation, route }: Props) {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [visited, setVisited] = useState<VisitedProduct[]>([]);
   const [outfit, setOutfit] = useState<RecommendedOutfit | null>(null);
+  const [booting, setBooting] = useState(true);
   const fullName = session?.name?.trim() || route.params?.name?.trim() || "";
   const name = fullName.split(/\s+/)[0] || "Usuario";
   const tokens = session?.tokens ?? DEFAULT_TOKENS;
@@ -70,12 +73,20 @@ export default function HomeView({ navigation, route }: Props) {
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      readVisitedProducts().then((list) => {
-        if (alive) setVisited(list);
-      });
-      readTodayPlannedOutfit().then((planned) => {
-        if (alive) setOutfit(planned ? toHomeOutfit(planned) : null);
-      });
+      Promise.all([readVisitedProducts(), readTodayPlannedOutfit()])
+        .then(([list, planned]) => {
+          if (!alive) return;
+          setVisited(list);
+          setOutfit(planned ? toHomeOutfit(planned) : null);
+        })
+        .catch(() => {
+          if (!alive) return;
+          setVisited([]);
+          setOutfit(null);
+        })
+        .finally(() => {
+          if (alive) setBooting(false);
+        });
       return () => {
         alive = false;
       };
@@ -111,9 +122,12 @@ export default function HomeView({ navigation, route }: Props) {
     <View style={styles.screen}>
       <View style={[styles.column, { paddingTop: insets.top + 8 }]}>
         <View style={styles.topBar}>
-          <Pressable hitSlop={8} style={styles.topBtn} onPress={() => setMenuOpen(true)}>
-            <MenuIcon size={22} color={colors.label} />
-          </Pressable>
+          <View style={styles.menuSide}>
+            <Pressable hitSlop={8} style={styles.topBtn} onPress={() => setMenuOpen(true)}>
+              <MenuIcon size={22} color={colors.label} />
+            </Pressable>
+            <ScanProgressBadge />
+          </View>
           <Image
             source={brandMark}
             style={[styles.brand, mode === "light" && styles.brandDark]}
@@ -138,7 +152,9 @@ export default function HomeView({ navigation, route }: Props) {
             <Text style={styles.primaryText}>CREAR OUTFIT RÁPIDO</Text>
           </Pressable>
 
-          {outfit ? (
+          {booting ? (
+            <HomeSkeleton />
+          ) : outfit ? (
             <View style={styles.outfitBlock}>
               <View style={styles.outfitHead}>
                 <Text style={styles.cardKicker}>OUTFIT RECOMENDADO</Text>
@@ -171,6 +187,7 @@ export default function HomeView({ navigation, route }: Props) {
             </View>
           )}
 
+          {booting ? null : (
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>Prendas para ti</Text>
             <Pressable
@@ -186,8 +203,9 @@ export default function HomeView({ navigation, route }: Props) {
               </Text>
             </Pressable>
           </View>
+          )}
 
-          {featured ? (
+          {booting ? null : featured ? (
             <>
               <Pressable
                 style={({ pressed }) => [styles.feature, pressed && styles.pressed]}
@@ -323,6 +341,12 @@ const styles = liveStyles(() => StyleSheet.create({
     height: 40,
     alignItems: "center",
     justifyContent: "center",
+  },
+  menuSide: {
+    minWidth: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   brand: {
     width: 128,

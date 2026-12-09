@@ -97,22 +97,99 @@ export async function outfitReview(req: Request, res: Response) {
   }
 }
 
+function readScanHints(raw: unknown) {
+  if (!raw || typeof raw !== "object") return undefined;
+  const hints = raw as Record<string, unknown>;
+  const stepRaw = String(hints.step ?? "").trim();
+  const step =
+    stepRaw === "arriba" || stepRaw === "abajo" || stepRaw === "calzado" || stepRaw === "extras"
+      ? stepRaw
+      : undefined;
+  const name = String(hints.name ?? "").trim().slice(0, 120);
+  const subtype = String(hints.subtype ?? "").trim().slice(0, 80);
+  const size = String(hints.size ?? "").trim().slice(0, 20);
+  const colorPrimary = String(hints.colorPrimary ?? "").trim().slice(0, 40);
+  if (!name && !step && !subtype && !size && !colorPrimary) return undefined;
+  return {
+    name: name || undefined,
+    step,
+    subtype: subtype || undefined,
+    size: size || undefined,
+    colorPrimary: colorPrimary || undefined,
+  };
+}
+
+function allowedScanImageUrl(raw: string) {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    const host = url.hostname.toLowerCase();
+    const r2Host = String(process.env.R2_PUBLIC_URL || "")
+      .trim()
+      .replace(/^https?:\/\//i, "")
+      .split("/")[0]
+      .toLowerCase();
+    if (r2Host && host === r2Host) return true;
+    if (host.endsWith(".r2.dev")) return true;
+    if (host.includes("cloudinary.com")) return true;
+    if (host === "localhost" || host === "127.0.0.1") return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function loadScanImage(req: Request): Promise<{ imageBase64: string; mimeType: string }> {
+  const imageUrl = String(req.body?.imageUrl ?? "").trim();
+  if (imageUrl) {
+    if (!allowedScanImageUrl(imageUrl)) {
+      throw Object.assign(new Error("Esa URL de foto no está permitida."), { status: 400 });
+    }
+    const response = await fetch(imageUrl);
+    if (!response.ok) {
+      throw Object.assign(new Error("No pude leer la foto remota."), { status: 502 });
+    }
+    const mimeType = String(response.headers.get("content-type") || "image/jpeg")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+      throw Object.assign(new Error("Usa una foto JPG, PNG o WEBP."), { status: 400 });
+    }
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length || buffer.length > 6_000_000) {
+      throw Object.assign(new Error("Esa foto es demasiado pesada."), { status: 400 });
+    }
+    return { imageBase64: buffer.toString("base64"), mimeType };
+  }
+
+  const imageBase64 = String(req.body?.imageBase64 ?? "");
+  const mimeType = String(req.body?.mimeType ?? "image/jpeg");
+  if (!imageBase64 || imageBase64.length > 6_000_000) {
+    throw Object.assign(new Error("Esa foto es demasiado pesada."), { status: 400 });
+  }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+    throw Object.assign(new Error("Usa una foto JPG, PNG o WEBP."), { status: 400 });
+  }
+  return { imageBase64, mimeType };
+}
+
 export async function garmentScan(req: Request, res: Response) {
   try {
-    const imageBase64 = String(req.body?.imageBase64 ?? "");
-    const mimeType = String(req.body?.mimeType ?? "image/jpeg");
-    if (!imageBase64 || imageBase64.length > 6_000_000) {
-      res.status(400).json({ message: "Esa foto es demasiado pesada." });
-      return;
-    }
-    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
-      res.status(400).json({ message: "Usa una foto JPG, PNG o WEBP." });
+    const hints = readScanHints(req.body?.hints);
+    let image: { imageBase64: string; mimeType: string };
+    try {
+      image = await loadScanImage(req);
+    } catch (error) {
+      const status = Number((error as { status?: number })?.status) || 400;
+      const message = error instanceof Error ? error.message : "Foto inválida.";
+      res.status(status).json({ message });
       return;
     }
     const charged = await charge(req, res, "scan");
     if (!charged) return;
     try {
-      const scan = await scanGarment(imageBase64, mimeType);
+      const scan = await scanGarment(image.imageBase64, image.mimeType, hints);
       res.json({ ...scan, tokens: charged.tokens });
     } catch (error) {
       const tokens = await refundTrialAction(charged.email, "scan");

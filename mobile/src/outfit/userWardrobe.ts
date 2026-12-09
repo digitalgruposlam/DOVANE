@@ -265,12 +265,8 @@ export function laundryDaysLeft(item: StoredGarment, holdDays: LaundryHoldDays, 
   return Math.max(1, Math.ceil((until - now) / (24 * 60 * 60 * 1000)));
 }
 
-export function isGarmentAvailable(item: StoredGarment, now = Date.now()): boolean {
-  if (item.dirty) return false;
-  if (!item.awayUntil) return true;
-  const until = Date.parse(item.awayUntil);
-  if (Number.isNaN(until)) return true;
-  return until <= now;
+export function isGarmentAvailable(item: StoredGarment, _now = Date.now()): boolean {
+  return !item.dirty;
 }
 
 export function awayDaysLeft(item: StoredGarment, now = Date.now()): number {
@@ -329,6 +325,14 @@ export async function deleteGarment(id: string): Promise<void> {
   await writeUserWardrobe(list.filter((item) => item.id !== id));
 }
 
+/** Quita de un solo tajo las prendas de prueba que el usuario no conservó. */
+export async function deleteStarterGarments(): Promise<StoredGarment[]> {
+  const list = await readUserWardrobe();
+  const next = list.filter((item) => !item.starter);
+  await writeUserWardrobe(next);
+  return next;
+}
+
 export async function markGarmentDirty(
   id: string,
   dirty: boolean,
@@ -364,7 +368,7 @@ export function stepLabel(step: WardrobeStep): string {
     case "arriba":
       return "Torso";
     case "abajo":
-      return "Pantalones";
+      return "Pierna";
     case "calzado":
       return "Calzado";
     case "extras":

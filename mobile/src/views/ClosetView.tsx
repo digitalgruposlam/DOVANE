@@ -1,6 +1,7 @@
 import { useTheme } from "../theme/ThemeContext";
 import { useCallback, useMemo, useState } from "react";
 import {
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -16,22 +17,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthContext";
 import { DEFAULT_TOKENS } from "../auth/session";
 import { AppTab, FloatingTabBar } from "../components/FloatingTabBar";
+import { ClosetSkeleton } from "../components/ClosetSkeleton";
 import { GarmentPhoto } from "../components/GarmentPhoto";
+import { ScanProgressBadge } from "../components/ScanProgressBadge";
 import { MenuIcon, TrashIcon } from "../components/TabIcons";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { SideDrawer } from "../components/SideDrawer";
 import { RootStackParamList } from "../navigation/types";
-import { WardrobeStep } from "../outfit/wardrobe";
+import { WARDROBE_STEPS, WardrobeStep } from "../outfit/wardrobe";
 import {
-  awayDaysLeft,
   deleteGarment,
+  deleteStarterGarments,
   ensureStarterWardrobe,
-  isGarmentAvailable,
   keepStarterGarment,
   markGarmentDirty,
-  setGarmentAwayDays,
   stepLabel,
   StoredGarment,
+  updateGarment,
 } from "../outfit/userWardrobe";
 import { colors, radius, type, liveStyles } from "../theme/ios";
 
@@ -44,7 +46,7 @@ type FilterKey = "all" | WardrobeStep;
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "Todo" },
   { key: "arriba", label: "Torso" },
-  { key: "abajo", label: "Pantalones" },
+  { key: "abajo", label: "Pierna" },
   { key: "calzado", label: "Calzado" },
   { key: "extras", label: "Extras" },
 ];
@@ -56,11 +58,19 @@ export default function ClosetView({ navigation }: Props) {
   const [tab, setTab] = useState<AppTab>("closet");
   const [menuOpen, setMenuOpen] = useState(false);
   const [items, setItems] = useState<StoredGarment[]>([]);
+  const [booting, setBooting] = useState(true);
   const [filter, setFilter] = useState<FilterKey>("all");
   const [selected, setSelected] = useState<StoredGarment | null>(null);
   const [pendingDelete, setPendingDelete] = useState<StoredGarment | null>(null);
   const [pendingKeep, setPendingKeep] = useState<StoredGarment | null>(null);
-  const [awayDays, setAwayDays] = useState("3");
+  const [trialOpen, setTrialOpen] = useState(false);
+  const [wipingTrials, setWipingTrials] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editSize, setEditSize] = useState("");
+  const [editStep, setEditStep] = useState<WardrobeStep>("arriba");
+  const [editSubtype, setEditSubtype] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
 
   const fullName = session?.name?.trim() || "";
   const name = fullName.split(/\s+/)[0] || "Usuario";
@@ -68,9 +78,18 @@ export default function ClosetView({ navigation }: Props) {
 
   const reload = useCallback(() => {
     let alive = true;
-    ensureStarterWardrobe().then((list) => {
-      if (alive) setItems(list);
-    });
+    ensureStarterWardrobe()
+      .then((list) => {
+        if (!alive) return;
+        setItems(list);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setItems([]);
+      })
+      .finally(() => {
+        if (alive) setBooting(false);
+      });
     return () => {
       alive = false;
     };
@@ -85,6 +104,7 @@ export default function ClosetView({ navigation }: Props) {
 
   const dirtyCount = useMemo(() => items.filter((item) => item.dirty).length, [items]);
   const hasTrials = useMemo(() => items.some((item) => item.starter), [items]);
+  const trials = useMemo(() => items.filter((item) => item.starter), [items]);
 
   function onSelectTab(next: AppTab) {
     setTab(next);
@@ -111,9 +131,16 @@ export default function ClosetView({ navigation }: Props) {
   }
 
   function openItem(item: StoredGarment) {
+    setEditing(false);
     setSelected(item);
-    const days = awayDaysLeft(item);
-    setAwayDays(days > 0 ? String(days) : "3");
+  }
+
+  function beginEdit(item: StoredGarment) {
+    setEditName(item.name);
+    setEditSize(item.size ?? "");
+    setEditStep(item.step);
+    setEditSubtype(item.subtype);
+    setEditing(true);
   }
 
   async function toggleDirty(item?: StoredGarment) {
@@ -125,21 +152,23 @@ export default function ClosetView({ navigation }: Props) {
     setItems((current) => current.map((entry) => (entry.id === next.id ? next : entry)));
   }
 
-  async function applyAway() {
-    if (!selected) return;
-    const days = Math.max(0, Math.min(90, Number.parseInt(awayDays, 10) || 0));
-    const next = await setGarmentAwayDays(selected.id, days);
-    if (!next) return;
-    setSelected(next);
-    setItems((current) => current.map((item) => (item.id === next.id ? next : item)));
-  }
-
-  async function clearAway() {
-    if (!selected) return;
-    const next = await setGarmentAwayDays(selected.id, 0);
-    if (!next) return;
-    setSelected(next);
-    setItems((current) => current.map((item) => (item.id === next.id ? next : item)));
+  async function saveEdit() {
+    if (!selected || editSaving) return;
+    setEditSaving(true);
+    try {
+      const next = await updateGarment(selected.id, {
+        name: editName.trim() || "Prenda",
+        size: editSize.trim() || undefined,
+        step: editStep,
+        subtype: editSubtype.trim() || "Otro",
+      });
+      if (!next) return;
+      setSelected(next);
+      setItems((current) => current.map((item) => (item.id === next.id ? next : item)));
+      setEditing(false);
+    } finally {
+      setEditSaving(false);
+    }
   }
 
   async function removeItem(id: string) {
@@ -172,19 +201,13 @@ export default function ClosetView({ navigation }: Props) {
   }
 
   function renderCard(item: StoredGarment) {
-    const available = isGarmentAvailable(item);
-    const away = awayDaysLeft(item);
     return (
       <View key={item.id} style={styles.card}>
         <View style={styles.photoWrap}>
           <Pressable onPress={() => openItem(item)} style={({ pressed }) => pressed && styles.pressed}>
             <GarmentPhoto uri={item.imageUri} style={styles.photo} />
           </Pressable>
-          {!available && !item.dirty ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{away > 0 ? `Afuera ${away}d` : "Afuera"}</Text>
-            </View>
-          ) : item.starter && !item.dirty ? (
+          {item.starter && !item.dirty ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>Prueba</Text>
             </View>
@@ -234,9 +257,12 @@ export default function ClosetView({ navigation }: Props) {
     <View style={styles.screen}>
       <View style={[styles.column, { paddingTop: insets.top + 8 }]}>
         <View style={styles.topBar}>
-          <Pressable hitSlop={8} style={styles.topBtn} onPress={() => setMenuOpen(true)}>
-            <MenuIcon size={22} color={colors.label} />
-          </Pressable>
+          <View style={styles.menuSide}>
+            <Pressable hitSlop={8} style={styles.topBtn} onPress={() => setMenuOpen(true)}>
+              <MenuIcon size={22} color={colors.label} />
+            </Pressable>
+            <ScanProgressBadge />
+          </View>
           <Image
             source={brandMark}
             style={[styles.brand, mode === "light" && styles.brandDark]}
@@ -257,12 +283,19 @@ export default function ClosetView({ navigation }: Props) {
             <View style={styles.disclaimer}>
               <Text style={styles.disclaimerTitle}>Prendas de prueba</Text>
               <Text style={styles.disclaimerBody}>
-                Estas prendas son temporales. Conserva solo las que sí tienes: al guardarlas pasan a ser tuyas, como si las hubieras escaneado. Las que no conserves se eliminan solas en una semana. Agrega tus prendas reales con Nueva prenda.
+                Temporales. Guarda las que sí tienes; el resto se borra en una semana.
               </Text>
             </View>
-          ) : (
-            <Text style={styles.subtitle}>Tu armario. La ropa sucia no entra en recomendaciones.</Text>
-          )}
+          ) : null}
+
+          {hasTrials ? (
+            <Pressable
+              onPress={() => setTrialOpen(true)}
+              style={({ pressed }) => [styles.trialBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.trialBtnText}>Quitar pruebas</Text>
+            </Pressable>
+          ) : null}
 
           <Pressable
             onPress={() => navigation.navigate("AddGarment")}
@@ -299,7 +332,9 @@ export default function ClosetView({ navigation }: Props) {
             })}
           </ScrollView>
 
-          {visible.length === 0 ? (
+          {booting ? (
+            <ClosetSkeleton />
+          ) : visible.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>Sin prendas aquí</Text>
               <Text style={styles.emptyBody}>
@@ -333,26 +368,111 @@ export default function ClosetView({ navigation }: Props) {
         onSelectRecentlyViewed={() => navigation.navigate("RecentlyViewed")}
       />
 
-      <Modal visible={Boolean(selected)} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
+      <Modal
+        visible={Boolean(selected)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setEditing(false);
+          setSelected(null);
+        }}
+      >
         <View style={styles.modalRoot}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelected(null)} />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              setEditing(false);
+              setSelected(null);
+            }}
+          />
           {selected ? (
             <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 18) }]}>
               <GarmentPhoto uri={selected.imageUri} style={styles.sheetPhoto} />
-              <Text style={styles.sheetTitle}>{selected.name}</Text>
-              <Text style={styles.sheetSub}>
-                {stepLabel(selected.step)} · {selected.subtype}
-                {selected.size ? ` · talla ${selected.size}` : ""}
-              </Text>
-              <Text style={styles.sheetAttrs}>
-                {[
-                  selected.attributes.colorPrimary,
-                  selected.attributes.material,
-                  selected.attributes.formality,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
+              {editing ? (
+                <ScrollView style={styles.editScroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.editForm}>
+                  <View style={styles.editSection}>
+                    <Text style={styles.fieldLabel}>Nombre</Text>
+                    <TextInput
+                      value={editName}
+                      onChangeText={setEditName}
+                      placeholder="Nombre"
+                      placeholderTextColor={colors.tertiary}
+                      style={styles.fieldInput}
+                    />
+                  </View>
+                  <View style={styles.editSection}>
+                    <Text style={styles.fieldLabel}>Talla (opcional)</Text>
+                    <TextInput
+                      value={editSize}
+                      onChangeText={setEditSize}
+                      placeholder="Ej. M, 32, 9"
+                      placeholderTextColor={colors.tertiary}
+                      style={styles.fieldInput}
+                    />
+                  </View>
+                  <View style={styles.editSection}>
+                    <Text style={styles.fieldLabel}>Categoría</Text>
+                    <View style={styles.chips}>
+                      {WARDROBE_STEPS.map((step) => {
+                        const on = editStep === step.key;
+                        return (
+                          <Pressable
+                            key={step.key}
+                            onPress={() => setEditStep(step.key)}
+                            style={[styles.chip, on && styles.chipOn]}
+                          >
+                            <Text style={[styles.chipText, on && styles.chipTextOn]}>{step.title}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                  <View style={styles.editSection}>
+                    <Text style={styles.fieldLabel}>Tipo</Text>
+                    <TextInput
+                      value={editSubtype}
+                      onChangeText={setEditSubtype}
+                      placeholder="Ej. Camisa, Jeans"
+                      placeholderTextColor={colors.tertiary}
+                      style={styles.fieldInput}
+                    />
+                  </View>
+                </ScrollView>
+              ) : (
+                <>
+                  <Text style={styles.sheetTitle}>{selected.name}</Text>
+                  <Text style={styles.sheetSub}>
+                    {stepLabel(selected.step)} · {selected.subtype}
+                    {selected.size ? ` · talla ${selected.size}` : ""}
+                  </Text>
+                  <Text style={styles.sheetAttrs}>
+                    {[
+                      selected.attributes.colorPrimary,
+                      selected.attributes.material,
+                      selected.attributes.formality,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                </>
+              )}
+
+              {editing ? (
+                <Pressable
+                  disabled={editSaving}
+                  onPress={() => void saveEdit()}
+                  style={({ pressed }) => [styles.editSave, pressed && styles.pressed]}
+                >
+                  <Text style={styles.editSaveText}>{editSaving ? "Guardando…" : "Guardar cambios"}</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => beginEdit(selected)}
+                  style={({ pressed }) => [styles.editSave, pressed && styles.pressed]}
+                >
+                  <Text style={styles.editSaveText}>Editar</Text>
+                </Pressable>
+              )}
 
               {selected.starter ? (
                 <Pressable
@@ -366,36 +486,9 @@ export default function ClosetView({ navigation }: Props) {
                   onPress={() => void toggleDirty()}
                   style={({ pressed }) => [styles.sheetBtn, pressed && styles.pressed]}
                 >
-                  <Text style={styles.sheetBtnText}>
-                    {selected.dirty ? "Sacar de ropa sucia" : "Marcar sucia"}
-                  </Text>
+                  <Text style={styles.sheetBtnText}>{selected.dirty ? "Sacar de sucia" : "Sucia"}</Text>
                 </Pressable>
               )}
-
-              <View style={styles.awayRow}>
-                <TextInput
-                  value={awayDays}
-                  onChangeText={setAwayDays}
-                  keyboardType="number-pad"
-                  placeholder="Días"
-                  placeholderTextColor={colors.tertiary}
-                  style={styles.awayInput}
-                />
-                <Pressable
-                  onPress={applyAway}
-                  style={({ pressed }) => [styles.awayBtn, pressed && styles.pressed]}
-                >
-                  <Text style={styles.awayBtnText}>Afuera</Text>
-                </Pressable>
-                {selected.awayUntil && awayDaysLeft(selected) > 0 ? (
-                  <Pressable
-                    onPress={clearAway}
-                    style={({ pressed }) => [styles.awayClear, pressed && styles.pressed]}
-                  >
-                    <Text style={styles.awayClearText}>Ya está</Text>
-                  </Pressable>
-                ) : null}
-              </View>
 
               <Pressable
                 onPress={() => confirmDelete()}
@@ -404,7 +497,13 @@ export default function ClosetView({ navigation }: Props) {
                 <Text style={styles.deleteText}>Borrar prenda</Text>
               </Pressable>
 
-              <Pressable onPress={() => setSelected(null)} style={styles.closeBtn}>
+              <Pressable
+                onPress={() => {
+                  setEditing(false);
+                  setSelected(null);
+                }}
+                style={styles.closeBtn}
+              >
                 <Text style={styles.closeText}>Cerrar</Text>
               </Pressable>
             </View>
@@ -422,9 +521,7 @@ export default function ClosetView({ navigation }: Props) {
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setPendingDelete(null)} />
           <View style={styles.confirmCard}>
             <Text style={styles.confirmTitle}>Borrar prenda</Text>
-            <Text style={styles.confirmBody}>
-              ¿Eliminar “{pendingDelete?.name}” del armario? Esta acción no se puede deshacer.
-            </Text>
+            <Text style={styles.confirmBody}>¿Eliminar “{pendingDelete?.name}”?</Text>
             <View style={styles.confirmActions}>
               <Pressable
                 onPress={() => setPendingDelete(null)}
@@ -443,6 +540,58 @@ export default function ClosetView({ navigation }: Props) {
         </View>
       </Modal>
 
+      <Modal visible={trialOpen} transparent animationType="fade" onRequestClose={() => setTrialOpen(false)}>
+        <View style={styles.confirmRoot}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setTrialOpen(false)} />
+          <View style={styles.trialCard}>
+            <Text style={styles.confirmTitle}>Quitar pruebas</Text>
+            <Text style={styles.confirmBody}>
+              Se borran todas. Si tienes alguna, consérvala antes.
+            </Text>
+            <ScrollView style={styles.trialList} contentContainerStyle={styles.trialListContent}>
+              {trials.map((item) => (
+                <View key={item.id} style={styles.trialRow}>
+                  <GarmentPhoto uri={item.imageUri} style={styles.trialPhoto} />
+                  <View style={styles.trialMeta}>
+                    <Text style={styles.trialName} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.trialSub} numberOfLines={1}>
+                      {stepLabel(item.step)} · {item.subtype}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+            <View style={styles.trialActions}>
+              <Pressable
+                onPress={() => setTrialOpen(false)}
+                style={({ pressed }) => [styles.trialReview, pressed && styles.pressed]}
+              >
+                <Text style={styles.trialReviewText}>Última revisión</Text>
+              </Pressable>
+              <Pressable
+                disabled={wipingTrials}
+                onPress={() => {
+                  setWipingTrials(true);
+                  deleteStarterGarments()
+                    .then((next) => {
+                      setItems(next);
+                      setSelected(null);
+                      setTrialOpen(false);
+                    })
+                    .catch(() => Alert.alert("No se pudo borrar", "Inténtalo de nuevo."))
+                    .finally(() => setWipingTrials(false));
+                }}
+                style={({ pressed }) => [styles.trialWipe, pressed && styles.pressed]}
+              >
+                <Text style={styles.trialWipeText}>{wipingTrials ? "Borrando…" : "Borrar todas"}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal
         visible={Boolean(pendingKeep)}
         transparent
@@ -452,10 +601,8 @@ export default function ClosetView({ navigation }: Props) {
         <View style={styles.confirmRoot}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setPendingKeep(null)} />
           <View style={styles.confirmCard}>
-            <Text style={styles.confirmTitle}>Conservar prenda</Text>
-            <Text style={styles.confirmBody}>
-              ¿Guardar “{pendingKeep?.name}”? Al conservarla confirmas que tienes una prenda igual a esta. Pasará a ser una prenda normal, como si la hubieras escaneado.
-            </Text>
+            <Text style={styles.confirmTitle}>Conservar</Text>
+            <Text style={styles.confirmBody}>¿Guardar “{pendingKeep?.name}” como tuya?</Text>
             <View style={styles.confirmActions}>
               <Pressable
                 onPress={() => setPendingKeep(null)}
@@ -500,6 +647,12 @@ const styles = liveStyles(() => StyleSheet.create({
     height: 44,
     alignItems: "center",
     justifyContent: "center",
+  },
+  menuSide: {
+    minWidth: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   brand: {
     width: 118,
@@ -792,6 +945,74 @@ const styles = liveStyles(() => StyleSheet.create({
     ...type.footnote,
     color: colors.label,
   },
+  editScroll: {
+    maxHeight: 280,
+  },
+  editForm: {
+    gap: 16,
+    paddingBottom: 4,
+  },
+  editSection: {
+    gap: 8,
+  },
+  fieldLabel: {
+    ...type.footnote,
+    fontWeight: "600",
+    color: colors.secondary,
+  },
+  fieldHint: {
+    ...type.caption,
+    marginTop: -2,
+  },
+  fieldInput: {
+    ...type.body,
+    height: 48,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.separator,
+    backgroundColor: colors.surfaceRaised,
+    color: colors.label,
+    paddingHorizontal: 14,
+  },
+  chips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.separator,
+    backgroundColor: colors.surfaceRaised,
+  },
+  chipOn: {
+    backgroundColor: colors.label,
+    borderColor: colors.label,
+  },
+  chipText: {
+    ...type.footnote,
+    color: colors.secondary,
+    fontWeight: "600",
+  },
+  chipTextOn: {
+    color: colors.bg,
+  },
+  editSave: {
+    height: 46,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.label,
+  },
+  editSaveText: {
+    ...type.headline,
+    color: colors.bg,
+  },
   sheetBtn: {
     height: 46,
     borderRadius: radius.control,
@@ -871,5 +1092,89 @@ const styles = liveStyles(() => StyleSheet.create({
   closeText: {
     ...type.headline,
     color: colors.link,
+  },
+  trialBtn: {
+    height: 48,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: "rgba(255,69,58,0.4)",
+    backgroundColor: "rgba(255,69,58,0.1)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  trialBtnText: {
+    ...type.headline,
+    color: colors.danger,
+  },
+  trialCard: {
+    width: "100%",
+    maxWidth: 360,
+    maxHeight: "82%",
+    borderRadius: 18,
+    borderCurve: "continuous",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.separator,
+    padding: 18,
+    gap: 12,
+  },
+  trialActions: {
+    gap: 10,
+    flexShrink: 0,
+  },
+  trialReview: {
+    height: 48,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.separator,
+    backgroundColor: colors.surfaceRaised,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  trialReviewText: {
+    ...type.headline,
+    color: colors.label,
+  },
+  trialWipe: {
+    height: 48,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    backgroundColor: colors.danger,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  trialWipeText: {
+    ...type.headline,
+    color: "#FFFFFF",
+  },
+  trialList: {
+    flexShrink: 1,
+    maxHeight: 280,
+  },
+  trialListContent: {
+    gap: 10,
+  },
+  trialRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  trialPhoto: {
+    width: 52,
+    height: 64,
+    borderRadius: 8,
+    backgroundColor: colors.surfaceRaised,
+  },
+  trialMeta: {
+    flex: 1,
+    gap: 2,
+  },
+  trialName: {
+    ...type.headline,
+  },
+  trialSub: {
+    ...type.footnote,
   },
 }));

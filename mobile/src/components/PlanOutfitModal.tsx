@@ -16,9 +16,29 @@ type PlanOutfitModalProps = {
   visible: boolean;
   onSkip: () => void;
   onPlan: (day: PlanDayOption) => void;
+  onClear?: () => void;
+  title?: string;
+  subtitle?: string;
+  skipLabel?: string;
+  primaryLabel?: string;
+  clearLabel?: string;
+  showSavedToast?: boolean;
+  initialDate?: string | null;
 };
 
-export function PlanOutfitModal({ visible, onSkip, onPlan }: PlanOutfitModalProps) {
+export function PlanOutfitModal({
+  visible,
+  onSkip,
+  onPlan,
+  onClear,
+  title = "¿Para qué día?",
+  subtitle = "Elige cuándo usarlo.",
+  skipLabel = "Ahora no",
+  primaryLabel = "Planificar",
+  clearLabel = "Quitar del plan",
+  showSavedToast = false,
+  initialDate = null,
+}: PlanOutfitModalProps) {
   useTheme();
   const insets = useSafeAreaInsets();
   const options = useMemo(() => getPlanDayOptions(), [visible]);
@@ -34,43 +54,42 @@ export function PlanOutfitModal({ visible, onSkip, onPlan }: PlanOutfitModalProp
       return;
     }
 
+    const match = options.find((day) => day.date === initialDate || day.key === initialDate);
+    setSelected(match?.key ?? null);
+
+    if (!showSavedToast) return;
     toastOpacity.setValue(0);
     toastY.setValue(-10);
     Animated.parallel([
       Animated.timing(toastOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
       Animated.spring(toastY, { toValue: 0, friction: 8, tension: 120, useNativeDriver: true }),
     ]).start();
-  }, [visible, toastOpacity, toastY]);
+  }, [visible, initialDate, options, showSavedToast, toastOpacity, toastY]);
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onSkip}
-    >
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onSkip}>
       <View style={styles.root}>
         <Pressable style={styles.backdrop} onPress={onSkip} />
 
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.toast,
-            {
-              top: insets.top + 10,
-              opacity: toastOpacity,
-              transform: [{ translateY: toastY }],
-            },
-          ]}
-        >
-          <Text style={styles.toastText}>Outfit guardado</Text>
-        </Animated.View>
+        {showSavedToast ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.toast,
+              {
+                top: insets.top + 10,
+                opacity: toastOpacity,
+                transform: [{ translateY: toastY }],
+              },
+            ]}
+          >
+            <Text style={styles.toastText}>Outfit guardado</Text>
+          </Animated.View>
+        ) : null}
 
         <View style={styles.card}>
-          <Text style={styles.title}>¿Lo quieres planificar para algún día?</Text>
-          <Text style={styles.subtitle}>
-            Elige cuándo usarlo. También puedes hacerlo después.
-          </Text>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
 
           <View style={styles.days}>
             {options.map((day) => {
@@ -92,7 +111,7 @@ export function PlanOutfitModal({ visible, onSkip, onPlan }: PlanOutfitModalProp
               onPress={onSkip}
               style={({ pressed }) => [styles.btn, styles.btnGhost, pressed && styles.pressed]}
             >
-              <Text style={styles.btnGhostText}>Ahora no</Text>
+              <Text style={styles.btnGhostText}>{skipLabel}</Text>
             </Pressable>
             <Pressable
               onPress={() => {
@@ -107,127 +126,145 @@ export function PlanOutfitModal({ visible, onSkip, onPlan }: PlanOutfitModalProp
                 pressed && selected && styles.pressed,
               ]}
             >
-              <Text style={styles.btnPrimaryText}>Planificar</Text>
+              <Text style={styles.btnPrimaryText}>{primaryLabel}</Text>
             </Pressable>
           </View>
+
+          {onClear ? (
+            <Pressable onPress={onClear} style={({ pressed }) => [styles.clearBtn, pressed && styles.pressed]}>
+              <Text style={styles.clearText}>{clearLabel}</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
     </Modal>
   );
 }
 
-const styles = liveStyles(() => StyleSheet.create({
-  root: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 24,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.62)",
-  },
-  toast: {
-    position: "absolute",
-    alignSelf: "center",
-    zIndex: 2,
-    maxWidth: 340,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: radius.pill,
-    borderCurve: "continuous",
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.separator,
-  },
-  toastText: {
-    ...type.headline,
-    fontSize: 14,
-    textAlign: "center",
-  },
-  card: {
-    width: "100%",
-    maxWidth: 360,
-    borderRadius: 22,
-    borderCurve: "continuous",
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.separator,
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 18,
-    gap: 12,
-    zIndex: 1,
-  },
-  title: {
-    ...type.title2,
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  subtitle: {
-    ...type.callout,
-  },
-  days: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    paddingTop: 4,
-    paddingBottom: 4,
-  },
-  dayChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.separator,
-    backgroundColor: colors.surfaceRaised,
-  },
-  dayChipOn: {
-    backgroundColor: colors.label,
-    borderColor: colors.label,
-  },
-  dayText: {
-    ...type.caption,
-    color: colors.secondary,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  dayTextOn: {
-    color: colors.bg,
-  },
-  actions: {
-    flexDirection: "row",
-    gap: 10,
-    paddingTop: 6,
-  },
-  btn: {
-    flex: 1,
-    height: 48,
-    borderRadius: radius.control,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  btnGhost: {
-    borderWidth: 1,
-    borderColor: colors.separator,
-  },
-  btnGhostText: {
-    ...type.headline,
-    fontSize: 15,
-  },
-  btnPrimary: {
-    backgroundColor: colors.label,
-  },
-  btnPrimaryText: {
-    ...type.headline,
-    fontSize: 15,
-    color: colors.bg,
-  },
-  btnDisabled: {
-    opacity: 0.4,
-  },
-  pressed: {
-    opacity: 0.75,
-  },
-}));
+const styles = liveStyles(() =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 24,
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: "rgba(0,0,0,0.62)",
+    },
+    toast: {
+      position: "absolute",
+      alignSelf: "center",
+      zIndex: 2,
+      maxWidth: 340,
+      paddingHorizontal: 18,
+      paddingVertical: 12,
+      borderRadius: radius.pill,
+      borderCurve: "continuous",
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.separator,
+    },
+    toastText: {
+      ...type.headline,
+      fontSize: 14,
+      textAlign: "center",
+    },
+    card: {
+      width: "100%",
+      maxWidth: 360,
+      borderRadius: 22,
+      borderCurve: "continuous",
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.separator,
+      paddingHorizontal: 20,
+      paddingTop: 22,
+      paddingBottom: 18,
+      gap: 12,
+      zIndex: 1,
+    },
+    title: {
+      ...type.title2,
+      fontSize: 22,
+      lineHeight: 28,
+    },
+    subtitle: {
+      ...type.callout,
+      color: colors.secondary,
+    },
+    days: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      paddingTop: 4,
+      paddingBottom: 4,
+    },
+    dayChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.separator,
+      backgroundColor: colors.surfaceRaised,
+    },
+    dayChipOn: {
+      backgroundColor: colors.label,
+      borderColor: colors.label,
+    },
+    dayText: {
+      ...type.caption,
+      color: colors.secondary,
+      fontWeight: "600",
+      fontSize: 13,
+    },
+    dayTextOn: {
+      color: colors.bg,
+    },
+    actions: {
+      flexDirection: "row",
+      gap: 10,
+      paddingTop: 6,
+    },
+    btn: {
+      flex: 1,
+      height: 48,
+      borderRadius: radius.control,
+      borderCurve: "continuous",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    btnGhost: {
+      borderWidth: 1,
+      borderColor: colors.separator,
+    },
+    btnGhostText: {
+      ...type.headline,
+      fontSize: 15,
+    },
+    btnPrimary: {
+      backgroundColor: colors.label,
+    },
+    btnPrimaryText: {
+      ...type.headline,
+      fontSize: 15,
+      color: colors.bg,
+    },
+    btnDisabled: {
+      opacity: 0.4,
+    },
+    clearBtn: {
+      alignItems: "center",
+      paddingVertical: 4,
+    },
+    clearText: {
+      ...type.footnote,
+      color: colors.danger,
+      fontWeight: "600",
+    },
+    pressed: {
+      opacity: 0.75,
+    },
+  }),
+);

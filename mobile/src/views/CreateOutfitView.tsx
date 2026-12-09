@@ -1,5 +1,5 @@
 import { useTheme } from "../theme/ThemeContext";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   Image,
@@ -10,11 +10,14 @@ import {
   View,
 } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthContext";
 import { DEFAULT_TOKENS } from "../auth/session";
 import { AppTab, FloatingTabBar } from "../components/FloatingTabBar";
+import { ClosetSkeleton } from "../components/ClosetSkeleton";
 import { OutfitLookboard } from "../components/OutfitLookboard";
+import { ScanProgressBadge } from "../components/ScanProgressBadge";
 import { PillButton } from "../components/ScreenShell";
 import { PlanOutfitModal } from "../components/PlanOutfitModal";
 import { MenuIcon } from "../components/TabIcons";
@@ -27,6 +30,7 @@ import { RootStackParamList } from "../navigation/types";
 import { PlanDayOption } from "../outfit/planDays";
 import { planSavedOutfit, saveOutfit as persistOutfit } from "../outfit/savedOutfits";
 import { GARMENT_LABELS, GarmentCategory } from "../outfit/types";
+import { readAvailableWardrobe } from "../outfit/userWardrobe";
 import { WardrobeItem } from "../outfit/wardrobe";
 import { vaneGold } from "../theme/gold";
 import { colors, getThemeMode, radius, type, liveStyles } from "../theme/ios";
@@ -35,9 +39,6 @@ const brandMark = require("../../assets/dovane-wordmark.png");
 
 type Props = NativeStackScreenProps<RootStackParamList, "CreateOutfit">;
 type CreateMode = "manual" | "vane";
-
-/** Prueba: simula armario con prendas. Luego se reemplaza por datos reales. */
-const HAS_WARDROBE_DATA = true;
 
 const EMPTY_SLOTS: { category: GarmentCategory; hint: string }[] = [
   { category: "chaqueta", hint: "Sin prenda" },
@@ -78,8 +79,30 @@ export default function CreateOutfitView({ navigation, route }: Props) {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const [lastSavedId, setLastSavedId] = useState<string | null>(null);
-  const hasData = HAS_WARDROBE_DATA;
+  const [hasData, setHasData] = useState(false);
+  const [booting, setBooting] = useState(true);
   const isVane = mode === "vane";
+
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      readAvailableWardrobe()
+        .then((list) => {
+          if (!alive) return;
+          setHasData(list.length > 0);
+        })
+        .catch(() => {
+          if (!alive) return;
+          setHasData(false);
+        })
+        .finally(() => {
+          if (alive) setBooting(false);
+        });
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
 
   function leaveCreator(message?: string) {
     setPlanOpen(false);
@@ -304,9 +327,12 @@ export default function CreateOutfitView({ navigation, route }: Props) {
     <View style={styles.screen}>
       <View style={[styles.column, { paddingTop: insets.top + 8 }]}>
         <View style={styles.topBar}>
-          <Pressable hitSlop={8} style={styles.topBtn} onPress={() => setMenuOpen(true)}>
-            <MenuIcon size={22} color={iconColor} />
-          </Pressable>
+          <View style={styles.menuSide}>
+            <Pressable hitSlop={8} style={styles.topBtn} onPress={() => setMenuOpen(true)}>
+              <MenuIcon size={22} color={iconColor} />
+            </Pressable>
+            <ScanProgressBadge />
+          </View>
           <View style={styles.brandWrap}>
             <Animated.Image
               source={brandMark}
@@ -364,9 +390,7 @@ export default function CreateOutfitView({ navigation, route }: Props) {
                   {quickCopy ? "Outfit rápido" : "Tu stylist personal"}
                 </Animated.Text>
                 <Animated.Text style={[styles.subtitle, { color: secondaryAccent }]}>
-                  {quickCopy
-                    ? "VANE arma el mejor look con lo que tienes en el armario."
-                    : "Cuéntale a VANE el contexto y arma el look con tu armario."}
+                  {quickCopy ? "Look con tu armario." : "Di el plan y VANE arma el look."}
                 </Animated.Text>
 
                 <View
@@ -422,13 +446,13 @@ export default function CreateOutfitView({ navigation, route }: Props) {
               contentContainerStyle={styles.scroll}
               showsVerticalScrollIndicator={false}
             >
-              {!hasData ? (
+              {booting ? (
+                <ClosetSkeleton count={6} />
+              ) : !hasData ? (
                 <>
                   <Text style={styles.kicker}>NUEVO LOOK</Text>
                   <Text style={styles.title}>Tu composición está vacía</Text>
-                  <Text style={styles.subtitle}>
-                    Cuando registres prendas en tu armario, aquí las combinas en un outfit tipo catálogo.
-                  </Text>
+                  <Text style={styles.subtitle}>Agrega prendas al armario para armar looks.</Text>
 
                   <View style={styles.canvas}>
                     {EMPTY_SLOTS.map((slot, index) => (
@@ -489,7 +513,7 @@ export default function CreateOutfitView({ navigation, route }: Props) {
                     ¿Cómo lo armas?
                   </Animated.Text>
                   <Animated.Text style={[styles.subtitle, { color: secondaryAccent }]}>
-                    Elige manual o deja que VANE, la IA de DOVANE, te arme el look.
+                    Manual o VANE.
                   </Animated.Text>
 
                   <View
@@ -569,6 +593,9 @@ export default function CreateOutfitView({ navigation, route }: Props) {
         visible={planOpen}
         onSkip={finishAfterSave}
         onPlan={planOutfit}
+        showSavedToast
+        title="¿Lo quieres planificar?"
+        subtitle="Elige el día o hazlo después."
       />
 
       <SavedToast
@@ -622,6 +649,12 @@ const styles = liveStyles(() => StyleSheet.create({
     height: 40,
     alignItems: "center",
     justifyContent: "center",
+  },
+  menuSide: {
+    minWidth: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   brandWrap: {
     width: 128,
