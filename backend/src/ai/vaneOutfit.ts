@@ -1,4 +1,5 @@
 import { completeJsonText } from "./textProviders.js";
+import { planDiversity } from "./outfitDiversity.js";
 
 export type VaneWardrobeItem = {
   id: string;
@@ -51,7 +52,21 @@ Reglas de salida:
 - "extras" es opcional: 0 a 2 ids.
 - Solo ids que existan en el armario.
 - Responde SOLO JSON:
-{"reply":"2-4 frases al usuario","itemIds":["..."],"score":0-100,"reasons":["motivo corto","motivo corto"],"wardrobeGap":true|false}`;
+{"reply":"2-4 frases al usuario","itemIds":["..."],"score":0-100,"reasons":["motivo corto","motivo corto"],"wardrobeGap":true|false,"anchorIncompatible":true|false}
+anchorIncompatible solo puede ser true si una petición explícita del usuario impide usar la prenda ancla.`;
+
+const OUTFIT_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    reply: { type: "STRING" },
+    itemIds: { type: "ARRAY", items: { type: "STRING" } },
+    score: { type: "NUMBER" },
+    reasons: { type: "ARRAY", items: { type: "STRING" } },
+    wardrobeGap: { type: "BOOLEAN" },
+    anchorIncompatible: { type: "BOOLEAN" },
+  },
+  required: ["reply", "itemIds", "score", "reasons", "wardrobeGap", "anchorIncompatible"],
+};
 
 type OccasionHint = {
   label: string;
@@ -100,48 +115,45 @@ function parseResult(
   text: string,
   wardrobe: VaneWardrobeItem[],
   forcedGapLabel: string | null,
-): VaneOutfitResult {
-  let parsed: Partial<VaneOutfitResult> & { wardrobeGap?: boolean } = {};
+): VaneOutfitResult & { anchorIncompatible: boolean } {
+  let parsed: Partial<VaneOutfitResult> & { anchorIncompatible?: boolean };
   try {
-    parsed = JSON.parse(text) as Partial<VaneOutfitResult>;
+    parsed = JSON.parse(text) as Partial<VaneOutfitResult> & { anchorIncompatible?: boolean };
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("JSON inválido");
   } catch {
-    const match = text.match(/\{[\s\S]*\}/);
-    if (match) {
-      try {
-        parsed = JSON.parse(match[0]) as Partial<VaneOutfitResult>;
-      } catch {
-        parsed = {};
-      }
-    }
+    throw new Error("VANE devolvió una respuesta inválida. Inténtalo otra vez.");
   }
 
   const byId = new Map(wardrobe.map((item) => [item.id, item]));
+  if (
+    typeof parsed.reply !== "string" || !parsed.reply.trim() ||
+    typeof parsed.score !== "number" || !Number.isFinite(parsed.score) ||
+    !Array.isArray(parsed.reasons) || !parsed.reasons.every((reason) => typeof reason === "string")
+  ) {
+    throw new Error("VANE devolvió una respuesta inválida. Inténtalo otra vez.");
+  }
   const rawIds = Array.isArray(parsed.itemIds) ? parsed.itemIds.map(String) : [];
-  const picked = rawIds.map((id) => byId.get(id)).filter(Boolean) as VaneWardrobeItem[];
-
-  const arriba = picked.find((item) => item.step === "arriba") ?? wardrobe.find((item) => item.step === "arriba");
-  const abajo = picked.find((item) => item.step === "abajo") ?? wardrobe.find((item) => item.step === "abajo");
-  const calzado =
-    picked.find((item) => item.step === "calzado") ?? wardrobe.find((item) => item.step === "calzado");
+  const picked = rawIds.map((id) => byId.get(id)).filter((item): item is VaneWardrobeItem => Boolean(item));
+  if (
+    picked.length !== rawIds.length ||
+    new Set(rawIds).size !== rawIds.length ||
+    (["arriba", "abajo", "calzado"] as const).some(
+      (step) => picked.filter((item) => item.step === step).length !== 1,
+    ) ||
+    picked.filter((item) => item.step === "extras").length > 2
+  ) {
+    throw new Error("VANE no pudo formar un outfit válido. Inténtalo otra vez.");
+  }
+  const arriba = picked.find((item) => item.step === "arriba")!;
+  const abajo = picked.find((item) => item.step === "abajo")!;
+  const calzado = picked.find((item) => item.step === "calzado")!;
   const extras = picked.filter((item) => item.step === "extras").slice(0, 2);
 
-  const itemIds = [arriba, abajo, calzado, ...extras]
-    .filter(Boolean)
-    .map((item) => (item as VaneWardrobeItem).id);
+  const itemIds = [arriba, abajo, calzado, ...extras].map((item) => item.id);
 
-  let score =
-    typeof parsed.score === "number" && Number.isFinite(parsed.score)
-      ? Math.max(0, Math.min(100, Math.round(parsed.score)))
-      : 78;
-
-  const reasons = Array.isArray(parsed.reasons)
-    ? parsed.reasons.map(String).filter(Boolean).slice(0, 4)
-    : ["Armonía de color", "Ajuste a la ocasión"];
-
-  let reply =
-    typeof parsed.reply === "string" && parsed.reply.trim()
-      ? parsed.reply.trim().slice(0, 420)
-      : "Armé este look con tu armario según lo que me contaste.";
+  let score = Math.max(0, Math.min(100, Math.round(parsed.score)));
+  const reasons = parsed.reasons.filter(Boolean).slice(0, 4);
+  let reply = parsed.reply.trim().slice(0, 420);
 
   const wardrobeGap = Boolean(parsed.wardrobeGap) || Boolean(forcedGapLabel);
   if (forcedGapLabel) {
@@ -152,19 +164,24 @@ function parseResult(
     }
   }
 
-  return { reply, itemIds, score, reasons, wardrobeGap };
+  return { reply, itemIds, score, reasons, wardrobeGap, anchorIncompatible: parsed.anchorIncompatible === true };
 }
 
 export async function generateVaneOutfit(input: {
   message: string;
   wardrobe: VaneWardrobeItem[];
   profile?: VaneProfile;
+  history?: string[][];
+  revision?: boolean;
+  quick?: boolean;
+  currentItemIds?: string[];
 }): Promise<VaneOutfitResult> {
   if (!input.wardrobe.length) {
     throw new Error("No hay prendas en el armario.");
   }
 
   const gapLabel = detectWardrobeGap(input.message, input.wardrobe);
+  const diversity = planDiversity(input.wardrobe, input.history ?? [], Boolean(input.revision));
 
   const dressLine =
     input.profile?.dressPreference === "mujer"
@@ -190,9 +207,22 @@ export async function generateVaneOutfit(input: {
     .filter(Boolean)
     .join("\n");
 
-  const wardrobeLines = input.wardrobe
+  const wardrobeLines = diversity.ordered
     .map((item) => `- ${item.id} | ${item.step} | ${item.subtype} | ${item.name}`)
     .join("\n");
+
+  const diversityLines = [
+    input.revision && input.currentItemIds?.length
+      ? `OUTFIT ACTUAL: ${input.currentItemIds.join(" + ")}. Conserva sus prendas salvo que el cambio pedido requiera sustituirlas.`
+      : null,
+    diversity.anchor
+      ? `PRENDA ANCLA: ${diversity.anchor.id} | ${diversity.anchor.step} | ${diversity.anchor.name}. ${input.quick ? "Inclúyela obligatoriamente." : "Inclúyela obligatoriamente salvo que una petición explícita del usuario lo impida; en ese caso marca anchorIncompatible=true."}`
+      : null,
+    diversity.recent.length
+      ? `COMBINACIONES RECIENTES (evita repetirlas cuando sea posible):\n${diversity.recent.map((ids) => ids.join(" + ")).join("\n")}`
+      : null,
+    "Prioriza prendas menos recomendadas cuando encajen; nunca ignores una petición explícita por variar.",
+  ].filter(Boolean).join("\n");
 
   const prompt = `${SYSTEM}
 
@@ -202,9 +232,24 @@ ${profileLines || "Sin métricas extra."}
 ARMARIO (${input.wardrobe.length} prendas):
 ${wardrobeLines}
 
+VARIEDAD:
+${diversityLines}
+
 CONTEXTO DEL USUARIO:
 ${input.message.trim()}`;
 
-  const text = await completeJsonText(prompt);
-  return parseResult(text, input.wardrobe, gapLabel);
+  const options = { temperature: 0.85, topP: 0.95, responseSchema: OUTFIT_SCHEMA };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const text = await completeJsonText(
+      attempt ? `${prompt}\nRecuerda: debes incluir la prenda ancla ${diversity.anchor?.id}.` : prompt,
+      options,
+    );
+    const { anchorIncompatible, ...result } = parseResult(text, input.wardrobe, gapLabel);
+    if (
+      !diversity.anchor ||
+      result.itemIds.includes(diversity.anchor.id) ||
+      (!input.quick && anchorIncompatible)
+    ) return result;
+  }
+  throw new Error("VANE no pudo incluir la prenda elegida. Inténtalo otra vez.");
 }

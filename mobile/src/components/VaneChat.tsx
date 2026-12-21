@@ -46,55 +46,6 @@ type VaneChatProps = {
   claimQuick?: (stamp: number) => boolean;
 };
 
-function fallbackPick(
-  message: string,
-  wardrobe: WardrobeItem[],
-): {
-  items: WardrobeItem[];
-  reply: string;
-  score: number;
-  reasons: string[];
-} {
-  const poolSource = wardrobe;
-  const lower = message.toLowerCase();
-  const cold = /fr[ií]o|noche|invierno|lluvia/.test(lower);
-  const formal = /boda|formal|oficina|entrevista|evento|gala/.test(lower);
-  const casual = /universidad|paseo|caf[eé]|cita|finde|casual/.test(lower);
-
-  const pick = (step: WardrobeItem["step"], prefer: string[]) => {
-    const pool = poolSource.filter((item) => item.step === step);
-    return (
-      prefer.map((sub) => pool.find((item) => item.subtype === sub)).find(Boolean) ?? pool[0]
-    );
-  };
-
-  const arriba = formal
-    ? pick("arriba", ["Camisa", "Suéter"])
-    : cold
-      ? pick("arriba", ["Hoodie", "Suéter"])
-      : pick("arriba", ["Playera", "Camisa"]);
-  const abajo = formal
-    ? pick("abajo", ["Pantalón", "Jeans"])
-    : casual
-      ? pick("abajo", ["Jeans", "Shorts"])
-      : pick("abajo", ["Jeans", "Jogger"]);
-  const calzado = formal
-    ? pick("calzado", ["Zapatos", "Botas"])
-    : cold
-      ? pick("calzado", ["Botas", "Tenis"])
-      : pick("calzado", ["Tenis", "Chanclas"]);
-  const extras = cold || formal ? [pick("extras", ["Chamarra", "Reloj"])].filter(Boolean) : [];
-
-  const items = [arriba, abajo, calzado, ...extras].filter(Boolean) as WardrobeItem[];
-  return {
-    items,
-    reply:
-      "Tomé tu contexto y armé un look con tu armario: equilibrio de color, proporción y ocasión.",
-    score: 76,
-    reasons: ["Ajuste a la ocasión", "Armonía de color", "Proporción arriba/abajo"],
-  };
-}
-
 function uid(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -134,7 +85,7 @@ export function VaneChat({ onSaved, autoToken = null, claimQuick }: VaneChatProp
     return () => clearTimeout(timer);
   }, [messages, resultItems, busy, phase, keyboardHeight]);
 
-  async function generateLook(userText: string, isRevision: boolean, closetOverride?: WardrobeItem[]) {
+  async function generateLook(userText: string, isRevision: boolean, closetOverride?: WardrobeItem[], quick = false) {
     if (guardTokens(2)) {
       setBusy(false);
       return;
@@ -161,6 +112,9 @@ export function VaneChat({ onSaved, autoToken = null, claimQuick }: VaneChatProp
       const response = await askVaneOutfit({
         email: session?.email,
         message: prompt,
+        revision: isRevision,
+        quick,
+        currentItemIds: isRevision ? resultItems?.map((item) => item.id) : undefined,
         wardrobe: closet.map((item) => ({
           id: item.id,
           name: item.name,
@@ -181,28 +135,30 @@ export function VaneChat({ onSaved, autoToken = null, claimQuick }: VaneChatProp
       const items = response.itemIds
         .map((id) => closet.find((item) => item.id === id))
         .filter(Boolean) as WardrobeItem[];
-      const safeItems = items.length >= 3 ? items : fallbackPick(prompt, closet).items;
+      if (items.length !== response.itemIds.length || items.length < 3) {
+        throw new Error("VANE devolvió prendas que no están disponibles. Inténtalo otra vez.");
+      }
 
       setMessages((current) => [
         ...current,
         { id: uid("v"), role: "vane", text: response.reply },
       ]);
-      setResultItems(safeItems);
+      setResultItems(items);
       setScore(response.score);
       setReasons(response.reasons ?? []);
       await noteSpend(response.tokens);
       setPhase("review");
     } catch (cause) {
       if (explainTrial(cause)) return;
-      const fallback = fallbackPick(userText, closet);
       setMessages((current) => [
         ...current,
-        { id: uid("v"), role: "vane", text: fallback.reply },
+        {
+          id: uid("v"),
+          role: "vane",
+          text: cause instanceof Error ? cause.message : "No se pudo crear el outfit. Inténtalo otra vez.",
+        },
       ]);
-      setResultItems(fallback.items);
-      setScore(fallback.score);
-      setReasons(fallback.reasons);
-      setPhase("review");
+      setPhase(isRevision ? "ask_change" : "ask_context");
     } finally {
       setBusy(false);
     }
@@ -218,10 +174,22 @@ export function VaneChat({ onSaved, autoToken = null, claimQuick }: VaneChatProp
     setContext(QUICK_PROMPT);
     setDraft("");
     setBusy(true);
-    readAvailableWardrobe().then((list) => {
-      setWardrobe(list);
-      void generateLook(QUICK_PROMPT, false, list);
-    });
+    readAvailableWardrobe()
+      .then((list) => {
+        setWardrobe(list);
+        void generateLook(QUICK_PROMPT, false, list, true);
+      })
+      .catch((cause) => {
+        setBusy(false);
+        setMessages((current) => [
+          ...current,
+          {
+            id: uid("v"),
+            role: "vane",
+            text: cause instanceof Error ? cause.message : "No se pudo consultar tu armario.",
+          },
+        ]);
+      });
   }, [autoToken]);
 
   async function send() {
@@ -241,9 +209,6 @@ export function VaneChat({ onSaved, autoToken = null, claimQuick }: VaneChatProp
     }
 
     if (phase === "ask_change") {
-      setResultItems(null);
-      setScore(null);
-      setReasons([]);
       await generateLook(text, true);
     }
   }

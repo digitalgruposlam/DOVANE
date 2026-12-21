@@ -121,8 +121,8 @@ function asHoldDays(value: unknown): LaundryHoldDays {
   return Math.min(LAUNDRY_MAX_DAYS, Math.max(LAUNDRY_MIN_DAYS, Math.round(n)));
 }
 
-export async function readClosetSettings(): Promise<ClosetSettings> {
-  const raw = await pullUserData<ProfileExtra>("profileExtra");
+export async function readClosetSettings(expectedEmail?: string): Promise<ClosetSettings> {
+  const raw = await pullUserData<ProfileExtra>("profileExtra", expectedEmail);
   return {
     starterSeeded: Boolean(raw?.closet?.starterSeeded),
     laundryHoldDays: asHoldDays(raw?.closet?.laundryHoldDays),
@@ -174,13 +174,13 @@ function releaseExpiredDirty(items: StoredGarment[], holdDays: LaundryHoldDays, 
 }
 
 /** Solo BD por usuario. Saca sola la ropa sucia cuyo plazo ya venció. */
-export async function readUserWardrobe(): Promise<StoredGarment[]> {
-  const remote = await pullUserData<StoredGarment[]>("wardrobe");
+export async function readUserWardrobe(expectedEmail?: string): Promise<StoredGarment[]> {
+  const remote = await pullUserData<StoredGarment[]>("wardrobe", expectedEmail);
   const list = Array.isArray(remote) ? remote.map(normalizeGarment) : [];
-  const settings = await readClosetSettings();
+  const settings = await readClosetSettings(expectedEmail);
   const expired = dropExpiredStarters(list);
   const released = releaseExpiredDirty(expired.items, settings.laundryHoldDays);
-  if (expired.changed || released.changed) await writeUserWardrobe(released.items);
+  if (expired.changed || released.changed) await writeUserWardrobe(released.items, expectedEmail);
   return released.items;
 }
 
@@ -233,8 +233,8 @@ export async function setLaundryHoldDays(days: LaundryHoldDays): Promise<StoredG
   return readUserWardrobe();
 }
 
-async function writeUserWardrobe(items: StoredGarment[]) {
-  const ok = await pushUserData("wardrobe", items);
+async function writeUserWardrobe(items: StoredGarment[], expectedEmail?: string) {
+  const ok = await pushUserData("wardrobe", items, expectedEmail);
   if (!ok) {
     throw new Error("No se pudo guardar el armario en la nube.");
   }
@@ -281,6 +281,7 @@ export async function addGarment(
     dirty?: boolean;
     awayUntil?: string | null;
   },
+  expectedEmail?: string,
 ): Promise<StoredGarment> {
   const now = new Date().toISOString();
   const garment: StoredGarment = {
@@ -291,8 +292,8 @@ export async function addGarment(
     createdAt: now,
     updatedAt: now,
   };
-  const list = await readUserWardrobe();
-  await writeUserWardrobe([garment, ...list]);
+  const list = await readUserWardrobe(expectedEmail);
+  await writeUserWardrobe([garment, ...list], expectedEmail);
   return garment;
 }
 
@@ -301,8 +302,9 @@ export async function updateGarment(
   patch: Partial<
     Pick<StoredGarment, "name" | "size" | "dirty" | "dirtySince" | "awayUntil" | "subtype" | "step" | "starter">
   >,
+  expectedEmail?: string,
 ): Promise<StoredGarment | null> {
-  const list = await readUserWardrobe();
+  const list = await readUserWardrobe(expectedEmail);
   const index = list.findIndex((item) => item.id === id);
   if (index < 0) return null;
   const next: StoredGarment = {
@@ -311,7 +313,7 @@ export async function updateGarment(
     updatedAt: new Date().toISOString(),
   };
   list[index] = next;
-  await writeUserWardrobe(list);
+  await writeUserWardrobe(list, expectedEmail);
   return next;
 }
 

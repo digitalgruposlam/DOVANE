@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { analyzeGarmentPhoto, GarmentScanHints, uploadImage } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
+import { readSession } from "../auth/session";
 import { useTrialNotice } from "../auth/TrialNotice";
 import { cropNormalizedRegion, NormBox } from "../utils/cropImage";
 import { normalizeCapturedImage } from "../utils/normalizeImage";
@@ -94,13 +95,18 @@ type ScanQueueValue = {
   resolveChoice: (jobId: string, candidate: ScanCandidate, box: NormBox) => Promise<void>;
   skipChoice: (jobId: string) => void;
   retryWithHints: (jobId: string, hints: GarmentScanHints, draft?: ScanDraft) => void;
-  withWardrobe: <T>(task: () => Promise<T>) => Promise<T>;
+  withWardrobe: <T>(task: (email: string) => Promise<T>) => Promise<T>;
+  clearHistory: () => Promise<void>;
 };
 
 const ScanQueueContext = createContext<ScanQueueValue | null>(null);
 
 export const SCAN_HISTORY_KEY = "dovane.scanHistory";
 const HISTORY_LIMIT = 7;
+
+export function scanHistoryKey(email: string) {
+  return `${SCAN_HISTORY_KEY}:${encodeURIComponent(email.trim().toLowerCase())}`;
+}
 
 function isOpen(status: ScanJobStatus) {
   return status === "queued" || status === "scanning" || status === "needsChoice";
@@ -238,9 +244,9 @@ function historyPayload(jobs: ScanJob[]): ScanJob[] {
     });
 }
 
-async function loadHistory(): Promise<ScanJob[]> {
+async function loadHistory(email: string): Promise<ScanJob[]> {
   try {
-    const raw = await AsyncStorage.getItem(SCAN_HISTORY_KEY);
+    const raw = await AsyncStorage.getItem(scanHistoryKey(email));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as ScanJob[];
     if (!Array.isArray(parsed)) return [];
@@ -260,62 +266,80 @@ async function loadHistory(): Promise<ScanJob[]> {
             : undefined,
         };
       });
-  } catch {
+  } catch (error) {
+    console.error("No se pudo leer el historial de escaneos.", error);
     return [];
   }
 }
 
-async function saveHistory(jobs: ScanJob[]) {
+async function saveHistory(email: string, jobs: ScanJob[]) {
   try {
-    await AsyncStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(historyPayload(jobs)));
-  } catch {
-    // Si el almacenamiento falla, la cola en memoria sigue.
+    await AsyncStorage.setItem(scanHistoryKey(email), JSON.stringify(historyPayload(jobs)));
+  } catch (error) {
+    console.error("No se pudo guardar el historial de escaneos.", error);
   }
 }
 
 export function ScanQueueProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, ready: authReady } = useAuth();
   const { noteSpend, explainTrial, guardTokens } = useTrialNotice();
+  const email = authReady ? session?.email?.trim().toLowerCase() || "" : "";
   const [jobs, setJobs] = useState<ScanJob[]>([]);
   const [pulse, setPulse] = useState(0);
-  const [ready, setReady] = useState(false);
+  const [readyGeneration, setReadyGeneration] = useState(-1);
+  const [owner, setOwner] = useState({ email, generation: 0 });
+  if (owner.email !== email) {
+    setOwner({ email, generation: owner.generation + 1 });
+  }
   const jobsRef = useRef<ScanJob[]>([]);
-  const running = useRef(false);
-  const hydrated = useRef(false);
+  const ownerRef = useRef(owner);
+  const running = useRef<number | null>(null);
   const writeLock = useRef(Promise.resolve());
+  const historyWriteLock = useRef(Promise.resolve());
   const guards = useRef({
     guardTokens,
     noteSpend,
     explainTrial,
-    email: session?.email,
   });
-  guards.current = {
-    guardTokens,
-    noteSpend,
-    explainTrial,
-    email: session?.email,
-  };
+  useEffect(() => {
+    guards.current = { guardTokens, noteSpend, explainTrial };
+  }, [guardTokens, noteSpend, explainTrial]);
 
   useEffect(() => {
     let alive = true;
-    loadHistory()
+    ownerRef.current = owner;
+    jobsRef.current = [];
+    setReadyGeneration(-1);
+    setJobs([]);
+    if (!owner.email) return () => { alive = false; };
+    historyWriteLock.current
+      .then(() => loadHistory(owner.email))
       .then((stored) => {
-        if (!alive || hydrated.current) return;
-        hydrated.current = true;
-        if (stored.length) {
-          jobsRef.current = stored;
-          setJobs(stored);
-        }
+        if (!alive || ownerRef.current !== owner) return;
+        jobsRef.current = stored;
+        setJobs(stored);
       })
       .finally(() => {
-        if (alive) setReady(true);
+        if (alive && ownerRef.current === owner) setReadyGeneration(owner.generation);
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [owner]);
+
+  function isCurrent() {
+    return Boolean(owner.email) && ownerRef.current === owner;
+  }
+
+  async function requireCurrent() {
+    const current = await readSession();
+    if (!isCurrent() || current?.email?.trim().toLowerCase() !== owner.email) {
+      throw new Error("La sesión cambió durante el escaneo.");
+    }
+  }
 
   function publish(next: ScanJob[]) {
+    if (!isCurrent()) return;
     const before = jobsRef.current;
     const finished = next.filter((job) => {
       const prev = before.find((entry) => entry.id === job.id);
@@ -325,15 +349,19 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
     jobsRef.current = trimmed;
     setJobs(trimmed);
     if (finished > 0) setPulse((value) => value + finished);
-    void saveHistory(trimmed);
+    historyWriteLock.current = historyWriteLock.current.then(() => saveHistory(owner.email, trimmed));
   }
 
   function patchJob(id: string, partial: Partial<ScanJob>) {
     publish(jobsRef.current.map((job) => (job.id === id ? { ...job, ...partial } : job)));
   }
 
-  function withWardrobe<T>(task: () => Promise<T>): Promise<T> {
-    const run = writeLock.current.then(task, task);
+  function withWardrobe<T>(task: (email: string) => Promise<T>): Promise<T> {
+    const runTask = async () => {
+      await requireCurrent();
+      return task(owner.email);
+    };
+    const run = writeLock.current.then(runTask, runTask);
     writeLock.current = run.then(
       () => undefined,
       () => undefined,
@@ -342,10 +370,10 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
   }
 
   async function pump() {
-    if (running.current) return;
-    running.current = true;
+    if (!isCurrent() || running.current === owner.generation) return;
+    running.current = owner.generation;
     try {
-      while (true) {
+      while (isCurrent()) {
         const job = jobsRef.current.find((entry) => entry.status === "queued");
         if (!job) break;
         if (guards.current.guardTokens(1)) {
@@ -386,20 +414,23 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
             }
           }
 
+          await requireCurrent();
           const scan = imageBase64
             ? await analyzeGarmentPhoto({
                 imageBase64,
                 mimeType,
-                email: guards.current.email,
+                email: owner.email,
                 hints: job.hints,
               })
             : await analyzeGarmentPhoto({
                 imageUrl: remote,
                 mimeType,
-                email: guards.current.email,
+                email: owner.email,
                 hints: job.hints,
               });
+          await requireCurrent();
           await guards.current.noteSpend(scan.tokens);
+          await requireCurrent();
 
           if (scan.needsChoice && scan.candidates && scan.candidates.length >= 2 && !job.focused) {
             patchJob(job.id, {
@@ -479,7 +510,7 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
             continue;
           }
           const draft = mergeHintDraft(job.draft, job.hints, scan, uploaded.url, placed);
-          const garment = await withWardrobe(() =>
+          const garment = await withWardrobe((email) =>
             addGarment({
               id: `g-${Date.now()}-${job.id.slice(-4)}`,
               name: draft.name,
@@ -489,7 +520,7 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
               size: draft.size || undefined,
               attributes: draft.attributes,
               dirty: Boolean(job.dirty),
-            }),
+            }, email),
           );
           patchJob(job.id, {
             status: "saved",
@@ -503,6 +534,7 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
             hints: undefined,
           });
         } catch (cause) {
+          if (!isCurrent()) break;
           if (guards.current.explainTrial(cause)) {
             publish(
               jobsRef.current.map((entry) =>
@@ -521,12 +553,13 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
         }
       }
     } finally {
-      running.current = false;
-      if (jobsRef.current.some((entry) => entry.status === "queued")) void pump();
+      if (running.current === owner.generation) running.current = null;
+      if (isCurrent() && jobsRef.current.some((entry) => entry.status === "queued")) void pump();
     }
   }
 
   function enqueue(assets: ScanAsset[], options?: { dirty?: boolean }) {
+    if (!isCurrent() || readyGeneration !== owner.generation) return;
     const added: ScanJob[] = assets.slice(0, 15).map((asset, index) => ({
       id: `scan-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
       localUri: asset.uri,
@@ -554,6 +587,7 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
       box,
       pad: 0,
     });
+    if (!isCurrent()) return;
     patchJob(jobId, {
       status: "queued",
       localUri: cropped.uri,
@@ -616,29 +650,43 @@ export function ScanQueueProvider({ children }: { children: ReactNode }) {
     void pump();
   }
 
-  const pending = jobs.filter((job) => job.status === "queued" || job.status === "scanning").length;
+  async function clearHistory() {
+    await requireCurrent();
+    const nextOwner = { email: owner.email, generation: owner.generation + 1 };
+    ownerRef.current = nextOwner;
+    jobsRef.current = [];
+    setJobs([]);
+    setReadyGeneration(-1);
+    await historyWriteLock.current;
+    await AsyncStorage.removeItem(scanHistoryKey(owner.email));
+    if (ownerRef.current === nextOwner) setOwner(nextOwner);
+  }
+
+  const visibleJobs = owner.email === email && readyGeneration === owner.generation && email ? jobs : [];
+  const pending = visibleJobs.filter((job) => job.status === "queued" || job.status === "scanning").length;
   const attention: ScanBadgeAttention = pending
     ? null
-    : jobs.some((job) => job.status === "needsChoice" || job.status === "needsManual")
+    : visibleJobs.some((job) => job.status === "needsChoice" || job.status === "needsManual")
       ? "review"
-      : jobs.some((job) => job.status === "error")
+      : visibleJobs.some((job) => job.status === "error")
         ? "error"
         : null;
 
   return (
     <ScanQueueContext.Provider
       value={{
-        jobs,
+        jobs: visibleJobs,
         pending,
         attention,
         pulse,
-        ready,
+        ready: Boolean(email && owner.email === email && readyGeneration === owner.generation),
         enqueue,
         patchJob,
         resolveChoice,
         skipChoice,
         retryWithHints,
         withWardrobe,
+        clearHistory,
       }}
     >
       {children}

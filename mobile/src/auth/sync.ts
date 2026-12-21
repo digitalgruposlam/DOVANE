@@ -9,14 +9,17 @@ export type SyncKind =
   | "visitedProducts"
   | "profileExtra";
 
-async function currentEmail() {
+async function currentEmail(expectedEmail?: string) {
   const session = await readSession();
   const email = session?.email?.trim().toLowerCase();
+  if (expectedEmail && email !== expectedEmail) {
+    throw new Error("La sesión cambió durante la operación.");
+  }
   return email && email.includes("@") ? email : null;
 }
 
-export async function pushUserData(kind: SyncKind, payload: unknown) {
-  const email = await currentEmail();
+export async function pushUserData(kind: SyncKind, payload: unknown, expectedEmail?: string) {
+  const email = await currentEmail(expectedEmail);
   if (!email) return false;
   try {
     const response = await fetch(`${baseUrl}/data/push`, {
@@ -30,8 +33,8 @@ export async function pushUserData(kind: SyncKind, payload: unknown) {
   }
 }
 
-export async function pullUserData<T>(kind: SyncKind): Promise<T | null> {
-  const email = await currentEmail();
+export async function pullUserData<T>(kind: SyncKind, expectedEmail?: string): Promise<T | null> {
+  const email = await currentEmail(expectedEmail);
   if (!email) return null;
   try {
     const response = await fetch(`${baseUrl}/data/pull`, {

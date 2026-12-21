@@ -3,6 +3,8 @@ import { scanGarment } from "../ai/garmentScan.js";
 import { reviewOutfit } from "../ai/outfitReview.js";
 import { searchShopByImage, searchShopProducts } from "../ai/shopSearch.js";
 import { generateVaneOutfit } from "../ai/vaneOutfit.js";
+import { getRecommendations, recordRecommendation } from "../data/outfitRecommendations.js";
+import { getPool } from "../models/user.model.js";
 import {
   refundTrialAction,
   spendTrialAction,
@@ -237,15 +239,38 @@ export async function vaneOutfit(req: Request, res: Response) {
       res.status(400).json({ message: "Primero agrega prendas a tu armario." });
       return;
     }
+    if (
+      new Set(cleaned.map((item: { id: string }) => item.id)).size !== cleaned.length ||
+      ["arriba", "abajo", "calzado"].some((step) => !cleaned.some((item: { step: string }) => item.step === step))
+    ) {
+      res.status(400).json({ message: "Necesitas prendas distintas de arriba, abajo y calzado para crear un outfit." });
+      return;
+    }
+
+    const pool = getPool();
+    if (!pool) {
+      res.status(503).json({ message: "No se puede consultar el historial de recomendaciones." });
+      return;
+    }
 
     const charged = await charge(req, res, "vane");
     if (!charged) return;
     try {
+      const history = await getRecommendations(pool, charged.email);
+      const availableIds = new Set(cleaned.map((item: { id: string }) => item.id));
+      const currentItemIds: string[] = Array.isArray(req.body?.currentItemIds)
+        ? req.body.currentItemIds.filter((id: unknown): id is string => typeof id === "string" && availableIds.has(id)).slice(0, 5)
+        : [];
       const result = await generateVaneOutfit({
         message,
         wardrobe: cleaned,
         profile,
+        history,
+        revision: req.body?.revision === true,
+        quick: req.body?.quick === true && req.body?.revision !== true,
+        currentItemIds,
       });
+      await recordRecommendation(pool, charged.email, result.itemIds);
       res.json({ ...result, tokens: charged.tokens });
     } catch (error) {
       const tokens = await refundTrialAction(charged.email, "vane");

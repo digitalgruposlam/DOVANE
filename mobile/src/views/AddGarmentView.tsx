@@ -201,13 +201,13 @@ export default function AddGarmentView({ navigation, route }: Props) {
       const size = edit.size.trim();
       const subtype = edit.subtype.trim() || "Otro";
       if (job.garmentId) {
-        await withWardrobe(() =>
+        await withWardrobe((email) =>
           updateGarment(job.garmentId as string, {
             name,
             step: edit.step,
             subtype,
             size: size || undefined,
-          }),
+          }, email),
         );
         patchJob(job.id, {
           status: "saved",
@@ -232,7 +232,7 @@ export default function AddGarmentView({ navigation, route }: Props) {
           });
           imageUri = uploaded.url;
         }
-        const garment = await withWardrobe(() =>
+        const garment = await withWardrobe((email) =>
           addGarment({
             id: `g-${Date.now()}-manual`,
             name,
@@ -242,7 +242,7 @@ export default function AddGarmentView({ navigation, route }: Props) {
             size: size || undefined,
             attributes: edit.attributes,
             dirty: Boolean(job.dirty),
-          }),
+          }, email),
         );
         patchJob(job.id, {
           status: "saved",
@@ -297,13 +297,15 @@ export default function AddGarmentView({ navigation, route }: Props) {
         <View style={styles.actions}>
           <Pressable
             onPress={() => void burstCamera()}
-            style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+            disabled={!historyReady}
+            style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed, !historyReady && { opacity: 0.5 }]}
           >
             <Text style={styles.actionTitle}>Escanear</Text>
           </Pressable>
           <Pressable
             onPress={() => void pickGallery()}
-            style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+            disabled={!historyReady}
+            style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed, !historyReady && { opacity: 0.5 }]}
           >
             <Text style={styles.actionTitle}>Galería</Text>
           </Pressable>

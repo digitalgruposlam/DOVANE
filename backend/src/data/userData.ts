@@ -5,7 +5,8 @@ export type UserDataKind =
   | "stylePhotos"
   | "savedOutfits"
   | "visitedProducts"
-  | "profileExtra";
+  | "profileExtra"
+  | "outfitRecommendations";
 
 const KINDS: UserDataKind[] = [
   "wardrobe",
@@ -13,6 +14,7 @@ const KINDS: UserDataKind[] = [
   "savedOutfits",
   "visitedProducts",
   "profileExtra",
+  "outfitRecommendations",
 ];
 
 export async function ensureUserDataTables(pool: Pool) {

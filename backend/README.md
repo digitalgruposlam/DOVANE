@@ -15,3 +15,8 @@ Arquitectura **Modelo–Vista–Controlador**:
 - `/upload/image` Cloudinary
 - `/data/pull` `/data/push` armario, outfits, estilo, visitas
 - `/ai/*` visión, VANE, compras
+
+VANE guarda por cuenta las últimas 30 recomendaciones para priorizar prendas menos
+recomendadas y evitar repetir looks recientes. Son recomendaciones generadas, no
+un registro de prendas realmente usadas. El historial se elimina al borrar los
+datos de la cuenta y requiere la misma base de datos que el armario.

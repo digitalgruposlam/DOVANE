@@ -17,6 +17,7 @@ import {
   startAccountDelete,
 } from "../auth/api";
 import { useAuth } from "../auth/AuthContext";
+import { useScanQueue } from "../outfit/scanQueue";
 import { passwordIsValid } from "../auth/passwordRules";
 import { RootStackParamList } from "../navigation/types";
 import { useTheme } from "../theme/ThemeContext";
@@ -29,6 +30,7 @@ type Panel = "none" | "password" | "clear" | "delete";
 export default function SettingsView({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { session, signOut } = useAuth();
+  const { clearHistory } = useScanQueue();
   const { mode, setMode } = useTheme();
   const [panel, setPanel] = useState<Panel>("none");
   const [busy, setBusy] = useState(false);
@@ -105,6 +107,7 @@ export default function SettingsView({ navigation }: Props) {
     setError("");
     try {
       await clearAccountData({ email, password: currentPassword });
+      await clearHistory();
       await clearLocalAppData();
       setPanel("none");
       resetForms();
@@ -140,6 +143,7 @@ export default function SettingsView({ navigation }: Props) {
     setError("");
     try {
       await confirmAccountDelete({ email, code: deleteCode.trim() });
+      await clearHistory();
       await clearLocalAppData();
       await signOut();
       navigation.reset({ index: 0, routes: [{ name: "Welcome" }] });

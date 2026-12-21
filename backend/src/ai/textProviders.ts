@@ -1,5 +1,11 @@
 type Provider = "gemini" | "groq" | "openrouter";
 
+type JsonTextOptions = {
+  temperature?: number;
+  topP?: number;
+  responseSchema?: Record<string, unknown>;
+};
+
 function textOrder(): Provider[] {
   const raw = process.env.AI_TEXT_ORDER ?? "groq,gemini,openrouter";
   return raw
@@ -19,7 +25,7 @@ function extractOpenAiText(payload: {
   return "";
 }
 
-async function textWithGemini(prompt: string): Promise<string> {
+async function textWithGemini(prompt: string, options: JsonTextOptions): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   const model = process.env.GEMINI_TEXT_MODEL || "gemini-3.5-flash-lite";
   if (!apiKey) throw new Error("Sin Gemini");
@@ -35,8 +41,10 @@ async function textWithGemini(prompt: string): Promise<string> {
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.55,
+          temperature: options.temperature ?? 0.55,
+          ...(options.topP !== undefined ? { topP: options.topP } : {}),
           responseMimeType: "application/json",
+          ...(options.responseSchema ? { responseSchema: options.responseSchema } : {}),
         },
       }),
     },
@@ -60,6 +68,7 @@ async function textWithOpenAiCompatible(input: {
   prompt: string;
   label: string;
   headers?: Record<string, string>;
+  options: JsonTextOptions;
 }): Promise<string> {
   const response = await fetch(input.url, {
     method: "POST",
@@ -70,7 +79,8 @@ async function textWithOpenAiCompatible(input: {
     },
     body: JSON.stringify({
       model: input.model,
-      temperature: 0.55,
+      temperature: input.options.temperature ?? 0.55,
+      ...(input.options.topP !== undefined ? { top_p: input.options.topP } : {}),
       response_format: { type: "json_object" },
       messages: [{ role: "user", content: input.prompt }],
     }),
@@ -87,13 +97,13 @@ async function textWithOpenAiCompatible(input: {
   return extractOpenAiText(payload);
 }
 
-export async function completeJsonText(prompt: string): Promise<string> {
+export async function completeJsonText(prompt: string, options: JsonTextOptions = {}): Promise<string> {
   const providers = textOrder();
   const errors: string[] = [];
 
   for (const provider of providers) {
     try {
-      if (provider === "gemini") return await textWithGemini(prompt);
+      if (provider === "gemini") return await textWithGemini(prompt, options);
       if (provider === "groq") {
         const apiKey = process.env.GROQ_API_KEY;
         const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
@@ -104,6 +114,7 @@ export async function completeJsonText(prompt: string): Promise<string> {
           model,
           prompt,
           label: "Groq",
+          options,
         });
       }
       const apiKey = process.env.OPENROUTER_API_KEY;
@@ -115,6 +126,7 @@ export async function completeJsonText(prompt: string): Promise<string> {
         model,
         prompt,
         label: "OpenRouter",
+        options,
         headers: {
           "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "http://localhost:3000",
           "X-Title": process.env.OPENROUTER_APP_NAME || "DOVANE",

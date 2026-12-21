@@ -218,6 +218,9 @@ export function analyzeGarmentPhoto(input: {
 export function askVaneOutfit(input: {
   email?: string;
   message: string;
+  revision?: boolean;
+  quick?: boolean;
+  currentItemIds?: string[];
   wardrobe: { id: string; name: string; step: string; subtype: string }[];
   profile?: {
     name?: string;
